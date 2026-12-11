@@ -6,7 +6,7 @@ import struct
 import time
 import zipfile
 
-VERSION = "0.2"
+VERSION = "0.3"
 ROOT = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(ROOT, "out")
 DIST = os.path.join(ROOT, "dist")
@@ -25,6 +25,10 @@ DOOR = "iron_bars"
 KEY_GLOW = "sea_lantern"
 START_PAD = "gold_block"
 RESET_PAD = "crying_obsidian"
+CEIL_BLOCK = "deepslate_tiles"
+TOP = 6  # 벽 꼭대기 (실내 높이 6칸)
+CEIL = 7  # 천장
+GUARD_Y = -6  # 거부(deny)·허용(allow) 블록 층. 에이전트와 플레이어가 그 위 칸을 부수거나 놓지 못하게 한다
 
 # 트랙: 방향(d), 색, 이름. 오른쪽 벡터 r = (-dz, dx)
 TRACKS = {
@@ -39,6 +43,22 @@ def world_xz(track, along, across):
     dx, dz = TRACKS[track]["d"]
     rx, rz = -dz, dx
     return along * dx + across * rx, along * dz + across * rz
+
+
+def ceiling(f, x1, z1, x2, z2):
+    """천장을 막고 3칸마다 바다 랜턴 조명을 단다."""
+    xa, xb = sorted((x1, x2))
+    za, zb = sorted((z1, z2))
+    f.fill(xa, CEIL, za, xb, CEIL, zb, CEIL_BLOCK)
+    for x in range(xa + 1, xb):
+        for z in range(za + 1, zb):
+            if x % 3 == 0 and z % 3 == 0:
+                f.setblock(x, CEIL, z, KEY_GLOW)
+
+
+def guard(f, x1, z1, x2, z2):
+    """발밑 아래 GUARD_Y 층에 거부 블록을 깔아 그 위 모든 칸을 보호한다."""
+    f.fill(x1, GUARD_Y, z1, x2, GUARD_Y, z2, "deny")
 
 
 class Fn:
@@ -118,11 +138,15 @@ class Room:
         self.fill_local(f, 0, -(hw + 1), L + 1, hw + 1, 0, 0, BASE)
         self.fill_local(f, 1, -hw, L, hw, 0, 0, FLOOR)
         for side in (-(hw + 1), hw + 1):
-            self.fill_local(f, 0, side, L + 1, side, 1, 4, WALL)
-            self.fill_local(f, 0, side, L + 1, side, 4, 4, color)
+            self.fill_local(f, 0, side, L + 1, side, 1, TOP, WALL)
+            self.fill_local(f, 0, side, L + 1, side, TOP, TOP, color)
         for b in (0, L + 1):
-            self.fill_local(f, b, -(hw + 1), b, hw + 1, 1, 4, WALL)
-            self.fill_local(f, b, -(hw + 1), b, hw + 1, 4, 4, color)
+            self.fill_local(f, b, -(hw + 1), b, hw + 1, 1, TOP, WALL)
+            self.fill_local(f, b, -(hw + 1), b, hw + 1, TOP, TOP, color)
+        x1, z1 = self.w(0, -(hw + 1))
+        x2, z2 = self.w(L + 1, hw + 1)
+        ceiling(f, x1, z1, x2, z2)
+        guard(f, x1, z1, x2, z2)
         self.fill_local(f, 0, -1, 0, 1, 1, 3, "air")  # 입구
         # 다시 하기 발판 (입구 바로 안 오른쪽)
         self.set_local(f, 1, hw, 0, RESET_PAD)
@@ -130,13 +154,22 @@ class Room:
         self.fill_local(f, L + 2, -2, L + 3, 2, 0, 0, BASE)
         self.fill_local(f, L + 2, -1, L + 3, 1, 0, 0, FLOOR)
         for side in (-2, 2):
-            self.fill_local(f, L + 2, side, L + 3, side, 1, 4, WALL)
+            self.fill_local(f, L + 2, side, L + 3, side, 1, TOP, WALL)
+        x1, z1 = self.w(L + 2, -2)
+        x2, z2 = self.w(L + 3, 2)
+        ceiling(f, x1, z1, x2, z2)
+        guard(f, x1, z1, x2, z2)
         # 출구 문은 state에서 닫는다
         self.fill_local(self.state, L + 1, -1, L + 1, 1, 1, 3, DOOR)
+
+    def allow(self, x, z):
+        """이 칸 기둥만 에이전트가 블록을 놓을 수 있게 한다."""
+        self.build.setblock(x, GUARD_Y, z, "allow")
 
     def keyhole(self, b, a):
         x, z = self.w(b, a)
         self.build.setblock(x, -1, z, KEY_GLOW)
+        self.allow(x, z)
         self.state.setblock(x, 0, z, "air")
         return (x, z)
 
@@ -231,6 +264,7 @@ def room_grid(rid, start, holes_grid, title, story, mission, piece):
     for (gx, gz) in holes_grid:
         x, z = x0 + gx, z0 + gz
         f.setblock(x, -1, z, KEY_GLOW)
+        r.allow(x, z)
         r.state.setblock(x, 0, z, "air")
         holes.append((x, z))
         r.solution.append(("place_rel", gx, -1, gz))
@@ -378,10 +412,14 @@ def build_rooms():
         r.piece = piece
         r.shell()
         r.start_pad(2, 0)
+        # 구덩이를 감싸는 상자를 먼저 채워 벽 아래로 빠져나가지 못하게 한 뒤 속을 판다
+        r.fill_local(r.build, 2, -6, 3 + cells, 6, -3, -1, BASE)
         r.fill_local(r.build, 3, -5, 2 + cells, 5, -2, 0, "air")
         r.fill_local(r.build, 3, -5, 2 + cells, 5, -3, -3, "cobbled_deepslate")
         r.fill_local(r.state, 3, -5, 2 + cells, 5, 0, 0, "air")
         holes = [r.w(b, 0) for b in range(3, 3 + cells)]
+        for (hx, hz) in holes:
+            r.allow(hx, hz)
         r.holes = holes
         r.solution = [("agent_start",), ("repeat", cells, [("fwd", 1), ("place_down", "oak_planks")])]
         r.finish(keyhole_cond(holes))
@@ -402,7 +440,9 @@ def build_lobby(f):
     f.fill(-8, 0, -8, 8, 0, 8, BASE)
     f.fill(-7, 0, -7, 7, 0, 7, FLOOR)
     for (x1, z1, x2, z2) in ((-8, -8, 8, -8), (-8, 8, 8, 8), (-8, -8, -8, 8), (8, -8, 8, 8)):
-        f.fill(x1, 1, z1, x2, 4, z2, WALL)
+        f.fill(x1, 1, z1, x2, TOP, z2, WALL)
+    ceiling(f, -8, -8, 8, 8)
+    guard(f, -8, -8, 8, 8)
     for corner in ((-7, -7), (-7, 7), (7, -7), (7, 7)):
         f.setblock(corner[0], 0, corner[1], KEY_GLOW)
     # 유리 통제실 (잠김)
@@ -427,7 +467,11 @@ def build_lobby(f):
         for side in (-2, 2):
             s1 = world_xz(t, 9, side)
             s2 = world_xz(t, 11, side)
-            f.fill(s1[0], 1, s1[1], s2[0], 4, s2[1], WALL)
+            f.fill(s1[0], 1, s1[1], s2[0], TOP, s2[1], WALL)
+        k1 = world_xz(t, 9, -2)
+        k2 = world_xz(t, 11, 2)
+        ceiling(f, k1[0], k1[1], k2[0], k2[1])
+        guard(f, min(k1[0], k2[0]), min(k1[1], k2[1]), max(k1[0], k2[0]), max(k1[1], k2[1]))
         c1 = world_xz(t, 9, -1)
         c2 = world_xz(t, 11, 1)
         f.fill(c1[0], 0, c1[1], c2[0], 0, c2[1], FLOOR)
@@ -438,7 +482,9 @@ def build_construction_wall(f, track, along):
     """다음 방 자리: 노랑·검정 줄무늬 공사 중 벽."""
     x1, z1 = world_xz(track, along, -2)
     x2, z2 = world_xz(track, along, 2)
-    f.fill(x1, 1, z1, x2, 4, z2, WALL)
+    f.fill(x1, 0, z1, x2, TOP, z2, WALL)
+    f.fill(x1, CEIL, z1, x2, CEIL, z2, CEIL_BLOCK)
+    guard(f, min(x1, x2), min(z1, z2), max(x1, x2), max(z1, z2))
     for a in range(-1, 2):
         for y in range(1, 4):
             x, z = world_xz(track, along, a)
@@ -489,14 +535,15 @@ def build_system(rooms):
     boot.add("execute if score boot_t fx matches 100 run function setup")
 
     areas = fn("sys/areas")
-    areas.add("tickingarea add -12 -5 -12 12 6 12 fx_lobby true")
+    areas.add(f"tickingarea add -12 {GUARD_Y - 2} -12 12 {CEIL + 2} 12 fx_lobby true")
     reach = 75
     for t in TRACKS:
         x1, z1 = world_xz(t, 9, -8)
         x2, z2 = world_xz(t, reach, 8)
-        areas.add(f"tickingarea add {min(x1, x2)} -5 {min(z1, z2)} {max(x1, x2)} 6 {max(z1, z2)} fx_track{t} true")
+        areas.add(f"tickingarea add {min(x1, x2)} {GUARD_Y - 2} {min(z1, z2)} {max(x1, x2)} {CEIL + 2} {max(z1, z2)} fx_track{t} true")
 
     play = fn("sys/play")
+    play.add("gamemode adventure @a[m=!adventure,tag=!teacher]")
     play.add("execute as @a[tag=!fx_intro] run function sys/intro")
     for t in TRACKS:
         play.add(f"tag @a[x=-7,y=-1,z=-7,dx=14,dy=6,dz=14] remove fx_w{t}")
@@ -562,7 +609,8 @@ def build_system(rooms):
     for r in rooms:
         checks.append((r.pad[0], 0, r.pad[1], START_PAD))
         cx, cz = r.w(r.L + 1, r.hw + 1)  # 출구 벽 모서리 꼭대기 (트랙 색)
-        checks.append((cx, 4, cz, TRACKS[r.track]["color"]))
+        checks.append((cx, TOP, cz, TRACKS[r.track]["color"]))
+        checks.append((cx, CEIL, cz, CEIL_BLOCK))
     for t, along in last.items():
         x, z = world_xz(t, along, 0)
         checks.append((x, 4, z, WALL))
@@ -679,10 +727,10 @@ def write_tree():
             "name": "코딩 탈출 작전 v" + VERSION,
             "description": "폭스 AI 연구소 · 코드로 문을 여는 방탈출",
             "uuid": BP_UUID,
-            "version": [0, 2, 0],
+            "version": [0, 3, 0],
             "min_engine_version": [1, 20, 0],
         },
-        "modules": [{"type": "data", "uuid": BP_MODULE_UUID, "version": [0, 2, 0]}],
+        "modules": [{"type": "data", "uuid": BP_MODULE_UUID, "version": [0, 3, 0]}],
     }
     with open(os.path.join(bp, "manifest.json"), "w", encoding="utf-8") as fp:
         json.dump(manifest, fp, ensure_ascii=False, indent=2)
@@ -703,7 +751,7 @@ def write_tree():
     with open(os.path.join(world, "levelname.txt"), "w", encoding="utf-8") as fp:
         fp.write(WORLD_NAME)
     with open(os.path.join(world, "world_behavior_packs.json"), "w", encoding="utf-8") as fp:
-        json.dump([{"pack_id": BP_UUID, "version": [0, 2, 0]}], fp, indent=2)
+        json.dump([{"pack_id": BP_UUID, "version": [0, 3, 0]}], fp, indent=2)
     return bp, world
 
 

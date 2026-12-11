@@ -13,7 +13,7 @@ KNOWN_BLOCKS = {
     "air", "smooth_stone", "polished_deepslate", "deepslate_bricks", "deepslate_tiles", "cobbled_deepslate",
     "iron_bars", "sea_lantern", "gold_block", "crying_obsidian", "glass", "redstone_lamp", "emerald_block",
     "cobblestone", "yellow_wool", "lime_wool", "purple_wool", "orange_wool", "light_blue_wool", "white_wool",
-    "light_gray_wool", "red_wool", "blue_wool", "black_wool",
+    "light_gray_wool", "red_wool", "blue_wool", "black_wool", "deny", "allow",
 }
 
 
@@ -271,6 +271,42 @@ class BuildTest(unittest.TestCase):
             self.assertEqual((math.floor(x), math.floor(z)), room.pad, room.rid)
             w = self.fresh_world()
             self.assertEqual(w.get(room.pad[0], 0, room.pad[1]), build.START_PAD, room.rid)
+
+    def test_players_cannot_escape(self):
+        """모든 문을 연 상태에서 스폰부터 걸어 다닐 수 있는 빈칸이 건물 밖으로 새지 않는지."""
+        w = self.fresh_world()
+        for r in self.rooms:
+            w.run(f"r/{r.key}/open")
+        start = (build.SPAWN[0], 1, build.SPAWN[2])
+        seen, stack = {start}, [start]
+        while stack:
+            x, y, z = stack.pop()
+            self.assertTrue(-5 <= y <= build.CEIL - 1 and abs(x) <= 100 and abs(z) <= 100,
+                            f"건물 밖으로 나갈 수 있음 ({x},{y},{z})")
+            for d in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)):
+                n = (x + d[0], y + d[1], z + d[2])
+                if n not in seen and w.get(*n) in ("air",):
+                    seen.add(n)
+                    stack.append(n)
+        # 모든 방 안쪽에 닿았는지
+        for r in self.rooms:
+            x, z = r.w(1, 0)
+            self.assertIn((x, 1, z), seen, f"{r.rid}에 들어갈 수 없음")
+
+    def test_every_block_protected_by_deny(self):
+        w = self.fresh_world()
+        allowed = set()
+        for r in self.rooms:
+            allowed |= set(r.holes) if hasattr(r, "holes") else set()
+        columns = {(x, z) for (x, y, z), b in w.blocks.items() if y >= -3 and b != "air"}
+        for (x, z) in columns:
+            g = w.get(x, build.GUARD_Y, z)
+            if (x, z) in allowed:
+                self.assertEqual(g, "allow", f"열쇠 구멍 ({x},{z})에 허용 블록이 없음")
+            else:
+                self.assertEqual(g, "deny", f"보호 안 된 기둥 ({x},{z})")
+        allow_cols = {(x, z) for (x, y, z), b in w.blocks.items() if b == "allow"}
+        self.assertEqual(allow_cols, allowed, "열쇠 구멍이 아닌 곳에 허용 블록이 있음")
 
     def verify_ok(self, w):
         for line in self.funcs["sys/verify"]:
