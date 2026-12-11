@@ -6,7 +6,7 @@ import struct
 import time
 import zipfile
 
-VERSION = "0.1"
+VERSION = "0.2"
 ROOT = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(ROOT, "out")
 DIST = os.path.join(ROOT, "dist")
@@ -479,13 +479,14 @@ def build_system(rooms):
     tick = fn("sys/tick")
     tick.add("scoreboard objectives add fx dummy")
     tick.add("scoreboard players add built fx 0")
-    tick.add("execute if score built fx matches 0 run function sys/boot")
+    # 플레이어가 월드에 들어온 뒤에만 짓기 시작한다 (빈 월드에서 미리 지으면 청크가 안 불러와져 실패함)
+    tick.add("execute if score built fx matches 0 if entity @a run function sys/boot")
     tick.add("execute if score built fx matches 1 run function sys/play")
 
     boot = fn("sys/boot")
     boot.add("scoreboard players add boot_t fx 1")
     boot.add("execute if score boot_t fx matches 1 run function sys/areas")
-    boot.add("execute if score boot_t fx matches 200 run function setup")
+    boot.add("execute if score boot_t fx matches 100 run function setup")
 
     areas = fn("sys/areas")
     areas.add("tickingarea add -12 -5 -12 12 6 12 fx_lobby true")
@@ -552,11 +553,39 @@ def build_system(rooms):
     for (name, x, z, scene) in npc_spots():
         setup.add(f"summon npc \"{name}\" {x} 1 {z}")
         setup.add(f"dialogue change @e[type=npc,name=\"{name}\"] {scene}")
-    setup.add(f"tp @a {tp_xyz(SPAWN[0], SPAWN[2], SPAWN[1])} {SPAWN_YAW} 0")
-    setup.add("gamemode adventure @a")
-    setup.add("tag @a remove fx_intro")
-    setup.add("scoreboard players set built fx 1")
-    setup.tellraw("@a", "§a[코딩 탈출 작전] 연구소 준비 완료!")
+    setup.add("function sys/verify")
+
+    # 다 지어졌는지 확인: 로비 중심, 방마다 금 발판과 닫힌 문, 공사 중 벽. 하나라도 없으면 다시 짓는다
+    verify = fn("sys/verify")
+    verify.add("scoreboard players set ok fx 1")
+    checks = [(0, 0, 0, KEY_GLOW)]
+    for r in rooms:
+        checks.append((r.pad[0], 0, r.pad[1], START_PAD))
+        cx, cz = r.w(r.L + 1, r.hw + 1)  # 출구 벽 모서리 꼭대기 (트랙 색)
+        checks.append((cx, 4, cz, TRACKS[r.track]["color"]))
+    for t, along in last.items():
+        x, z = world_xz(t, along, 0)
+        checks.append((x, 4, z, WALL))
+    for (x, y, z, blk) in checks:
+        verify.add(f"execute unless block {x} {y} {z} {blk} run scoreboard players set ok fx 0")
+    verify.add("execute if score ok fx matches 1 run function sys/ready")
+    verify.add("execute if score ok fx matches 0 run function sys/notready")
+
+    ready = fn("sys/ready")
+    ready.add(f"tp @a {tp_xyz(SPAWN[0], SPAWN[2], SPAWN[1])} {SPAWN_YAW} 0")
+    ready.add("gamemode adventure @a")
+    ready.add("tag @a remove fx_intro")
+    ready.add("scoreboard players set built fx 1")
+    ready.add("scoreboard players set tries fx 0")
+    ready.tellraw("@a", "§a[코딩 탈출 작전] 연구소 준비 완료!")
+
+    notready = fn("sys/notready")
+    notready.add("scoreboard players set built fx 0")
+    notready.add("scoreboard players set boot_t fx 2")
+    notready.add("scoreboard players add tries fx 1")
+    notready.tellraw("@a", "§e[코딩 탈출 작전] 연구소를 짓는 중이야. 잠시만 기다려 줘…")
+    notready.add("execute if score tries fx matches 6.. run tellraw @a " + json.dumps(
+        {"rawtext": [{"text": "§7(오래 걸리면 선생님이 채팅창에 /function setup 을 입력해 주세요.)"}]}, ensure_ascii=False))
 
 
 # ---------------------------------------------------------------- 파일 쓰기
@@ -650,10 +679,10 @@ def write_tree():
             "name": "코딩 탈출 작전 v" + VERSION,
             "description": "폭스 AI 연구소 · 코드로 문을 여는 방탈출",
             "uuid": BP_UUID,
-            "version": [0, 1, 0],
+            "version": [0, 2, 0],
             "min_engine_version": [1, 20, 0],
         },
-        "modules": [{"type": "data", "uuid": BP_MODULE_UUID, "version": [0, 1, 0]}],
+        "modules": [{"type": "data", "uuid": BP_MODULE_UUID, "version": [0, 2, 0]}],
     }
     with open(os.path.join(bp, "manifest.json"), "w", encoding="utf-8") as fp:
         json.dump(manifest, fp, ensure_ascii=False, indent=2)
@@ -674,7 +703,7 @@ def write_tree():
     with open(os.path.join(world, "levelname.txt"), "w", encoding="utf-8") as fp:
         fp.write(WORLD_NAME)
     with open(os.path.join(world, "world_behavior_packs.json"), "w", encoding="utf-8") as fp:
-        json.dump([{"pack_id": BP_UUID, "version": [0, 1, 0]}], fp, indent=2)
+        json.dump([{"pack_id": BP_UUID, "version": [0, 2, 0]}], fp, indent=2)
     return bp, world
 
 
