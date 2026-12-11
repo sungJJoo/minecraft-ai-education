@@ -272,6 +272,27 @@ class BuildTest(unittest.TestCase):
             w = self.fresh_world()
             self.assertEqual(w.get(room.pad[0], 0, room.pad[1]), build.START_PAD, room.rid)
 
+    def verify_ok(self, w):
+        for line in self.funcs["sys/verify"]:
+            if line.startswith("execute unless block"):
+                toks = line[len("execute "):line.index(" run ")].split()
+                if w.cond(toks):
+                    return False
+        return True
+
+    def test_verify_detects_built_and_empty(self):
+        self.assertTrue(self.verify_ok(self.fresh_world()), "다 지은 월드를 미완성으로 판정")
+        self.assertFalse(self.verify_ok(World(self.funcs)), "빈 월드를 완성으로 판정")
+        # 먼 방 하나(4-2)만 안 지어진 경우도 잡아야 한다
+        w = World(self.funcs)
+        for name in self.funcs:
+            if name in ("build/lobby", "build/walls") or (name.startswith("r/") and name.endswith(("/build", "/state"))
+                                                          and not name.startswith("r/r42/")):
+                w.run(name)
+        self.assertFalse(self.verify_ok(w), "방 하나가 빠졌는데 완성으로 판정")
+        self.assertIn("execute if score built fx matches 0 if entity @a run function sys/boot", self.funcs["sys/tick"])
+        self.assertNotIn("scoreboard players set built fx 1", self.funcs["setup"])
+
     def test_pack_files(self):
         with open(os.path.join(self.bp, "manifest.json"), encoding="utf-8") as fp:
             m = json.load(fp)
