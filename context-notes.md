@@ -81,3 +81,5 @@
   - 주소: `https://minecraft.makecode.com/?ipc=1&lockedEditor=1&inGame=1#tutorial:https://github.com/...` (ipc=1&inGame=1 빠져 있었음)
   - navigate 두 번째 값: 공식 월드는 과제 시작 때 true(바로 띄움), 초기화 때 false → 방 입장은 true로.
   - education.json: 공식 꼴(codebuilder.defaulturi + canResize)만 남김. 포럼에서 본 capabilities·disableLegacyTitleBar는 근거가 약해 뺌.
+- 사용자 확인(2026-12-12 16:16): v0.5.1에서 1-1에 들어가니 가이드가 뜸. '승인되지 않은 콘텐츠' 표시는 직접 만든 튜토리얼이라 뜸.
+  화면의 안내 글이 아직 옛 블록 이름('채팅 명령')인 것은 MakeCode 캐시(고친 글은 GitHub에 올라감).
