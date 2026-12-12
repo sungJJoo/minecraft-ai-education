@@ -261,6 +261,7 @@ class Room:
         self.open_subtitle = "다음 문이 열렸어"
         self.player_goal = None
         self.guide = None  # 코드 빌더 가이드 주소(있으면 build_guides가 연결)
+        self.goal = None  # 화면 아래(액션바)에 띄울 목표 한 줄
         self.interior = {self.w(b, a) for b in range(1, length + 1) for a in range(-half, half + 1)}
         self.local = {self.w(b, a): (b, a) for b in range(0, length + 2) for a in range(-half - 1, half + 2)}
         self.reset_xz = self.w(1, half)
@@ -367,8 +368,13 @@ class Room:
 
         enter.add(f"title @s title §e{self.rid} {'★' * self.stars}")
         enter.add(f"title @s subtitle {self.title}")
-        enter.add(f"function r/{k}/mission")
-        enter.tellraw("@s", "§7(막히면 입구 옆 우는 흑요석 발판을 밟아 방을 처음 상태로 되돌릴 수 있어.)")
+        if self.guide:
+            # 미션 글은 코드 빌더 가이드 첫 화면에 있다. 채팅은 한 줄만(강사가 sys/chat_on 하면 미션 전체도)
+            enter.tellraw("@s", f"§6[{self.rid} {self.title}]§r 미션은 코드 빌더 가이드에 있어. 닫았으면 C 키!")
+            enter.add(f"execute if score chatmission fx matches 1 run function r/{k}/mission")
+        else:
+            enter.add(f"function r/{k}/mission")
+            enter.tellraw("@s", "§7(막히면 입구 옆 우는 흑요석 발판을 밟아 방을 처음 상태로 되돌릴 수 있어.)")
         for line in self.enter_extra:
             enter.add(line)
 
@@ -376,7 +382,10 @@ class Room:
         reset.add(f"function r/{k}/state")
         reset.add(f"scoreboard players set {k} fx 0")
         reset.tellraw(f"@a[{vol}]", f"§7방 {self.rid}을(를) 처음 상태로 되돌렸어.")
-        reset.add(f"function r/{k}/mission")
+        if self.guide:
+            reset.add(f"execute if score chatmission fx matches 1 run function r/{k}/mission")
+        else:
+            reset.add(f"function r/{k}/mission")
 
         opn.add(f"scoreboard players set {k} fx 1")
         x1, z1 = self.w(self.L + 1, -1)
@@ -631,6 +640,23 @@ def build_system(cfg):
         play.add(line)
     for r in rooms:
         play.add(f"function r/{r.key}/tick")
+    if any(r.goal for r in rooms):
+        # 목표 한 줄: 2초마다 아직 안 푼 방 안의 아이에게 액션바(화면 아래)로 다시 띄운다
+        play.add("scoreboard players add goal_t fx 1")
+        play.add("execute if score goal_t fx matches 40.. run function sys/goals")
+        goals = fn("sys/goals")
+        goals.add("scoreboard players set goal_t fx 0")
+        for r in rooms:
+            if r.goal:
+                goals.add(f"execute if score {r.key} fx matches 0 run title @a[{r.volume()}] actionbar "
+                          f"§e{r.rid} 목표§r {r.goal}")
+    if any(r.guide for r in rooms):
+        # 인터넷이 막혀 가이드가 안 열리는 날: 강사가 켜면 방에 들어갈 때 미션 전체를 채팅에도 보여 준다
+        on, off = fn("sys/chat_on"), fn("sys/chat_off")
+        on.add("scoreboard players set chatmission fx 1")
+        on.tellraw("@s", "§7채팅 미션 켬: 방에 들어가거나 다시 하기 발판을 밟으면 미션 전체가 채팅에도 나와.")
+        off.add("scoreboard players set chatmission fx 0")
+        off.tellraw("@s", "§7채팅 미션 끔: 미션은 코드 빌더 가이드에서 봐.")
 
     intro = fn("sys/intro")
     intro.add("tag @s add fx_intro")
@@ -652,6 +678,7 @@ def build_system(cfg):
     setup.add(f"setworldspawn {sx} {sy} {sz}")
     setup.add("scoreboard objectives add fx dummy")
     setup.add("scoreboard objectives add trap dummy")
+    setup.add("scoreboard players add chatmission fx 0")
     for line in cfg.get("setup_scores", []):
         setup.add(line)
     setup.add("kill @e[type=npc]")

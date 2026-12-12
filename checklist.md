@@ -46,3 +46,13 @@ C 키 기본 화면은 education.json의 defaulturi(시작 안내 튜토리얼).
 - [x] 공식 교육 월드의 education.json·codebuilder navigate와 대조
 - [x] 주소에 ?ipc=1&lockedEditor=1&inGame=1, 방 입장 때 navigate true(바로 띄움), education.json 공식 꼴로
 - [x] 검사 45개 통과, 묶기, 프로젝트 파일 복사
+
+# 체크리스트 — 훈련소 v0.6: 미션을 가이드와 화면 한 줄로 (2026-12-12)
+사용자 결정: 채팅 가독성이 떨어져 미션 글을 '가이드 + 화면 아래 한 줄'로 옮긴다(결정 카드 선택).
+- [x] 공식 Mojang 튜토리얼(Mojang/EducationContent)에서 블록 이름 확인 (onTravelled(WALK), inspect == 블록, onChat(num1), 양털·청금석 이름)
+- [x] guides.py: 40개 방 가이드 생성기(미션은 training.py 글 그대로, 힌트는 예시 숫자 + 정답 조각 avoid 목록), 목표 한 줄
+- [x] 손으로 쓴 가이드 4개: ESC → ▶ 실행 버튼 안내로 고침, 시작 안내 갱신
+- [x] engine: 가이드 방은 들어갈 때 채팅 한 줄, 액션바 목표 2초마다(안 푼 방만), sys/chat_on·chat_off
+- [x] 검사 46개 통과, 일부러 심은 잘못 3개(푼 방 목표, 채팅 전체 미션, 힌트에 정답) 모두 잡음
+- [x] 가이드 저장소 올리기
+- [x] 묶기, 프로젝트 파일 복사, 커밋, 안내서·메모

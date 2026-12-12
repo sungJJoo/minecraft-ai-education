@@ -11,6 +11,7 @@ import zipfile
 
 import engine as E
 import final
+import guides
 import training
 
 KNOWN_BLOCKS = {
@@ -633,7 +634,7 @@ def out_world_name(name):
 
 class TrainingWorld(WorldChecks, unittest.TestCase):
     NAME = "training"
-    VERSION = [0, 5, 1]
+    VERSION = [0, 6, 0]
     TICK_ROOTS = ["sys/tick", "sys/guide_tick"]
 
     def prepare_walk(self, sim):
@@ -693,7 +694,7 @@ class TrainingWorld(WorldChecks, unittest.TestCase):
             sim.run(f"r/{r.key}/tick")
         self.assertEqual(Sim.cell(q)[::2], r.safe[0])
 
-    # 코드 빌더 가이드 (v0.5 시범)
+    # 코드 빌더 가이드와 목표 한 줄 (v0.6: 40개 방 모두)
     def guide_rooms(self):
         return [r for r in self.rooms if r.guide]
 
@@ -719,7 +720,7 @@ class TrainingWorld(WorldChecks, unittest.TestCase):
         self.assertTrue(door_open(sim, r), "가이드 함수 없이 문이 안 열림")
 
     def test_guide_opens_once_per_room(self):
-        self.assertEqual([r.rid for r in self.guide_rooms()], ["1-1", "2-1", "4-1"])
+        self.assertEqual(len(self.guide_rooms()), 40)
         sim = self.fresh()
         p = sim.add_player(0, 1, 5)
         sim.tick(3)
@@ -732,15 +733,8 @@ class TrainingWorld(WorldChecks, unittest.TestCase):
             p["pos"] = [r.pad[0] + 0.5, 1.0, r.pad[1] + 0.5]
             sim.tick(1)
             self.assertEqual(opened()[n:], [("codebuilder", 0, r.guide)], r.rid)
-            self.assertTrue(any("[가이드]" in e[2] for e in sim.log if e[0] == "tellraw"), r.rid)
-            sim.tick(20)
+            sim.tick(5)
             self.assertEqual(len(opened()), n + 1, f"{r.rid}: 가이드가 여러 번 열림")
-        plain = self.out["rooms_by_track"][1][1]
-        self.assertIsNone(plain.guide)
-        n = len(opened())
-        p["pos"] = [plain.pad[0] + 0.5, 1.0, plain.pad[1] + 0.5]
-        sim.tick(5)
-        self.assertEqual(len(opened()), n, "가이드 없는 방에서 열림")
         first = self.guide_rooms()[0]
         q = sim.add_player(first.pad[0], 1, first.pad[1])
         sim.tick(1)
@@ -749,6 +743,38 @@ class TrainingWorld(WorldChecks, unittest.TestCase):
         p["pos"] = [first.pad[0] + 0.5, 1.0, first.pad[1] + 0.5]
         sim.tick(1)
         self.assertEqual(opened()[-1], ("codebuilder", 0, first.guide), "guide/again 뒤 다시 안 열림")
+
+    def test_short_chat_goal_line_and_chat_fallback(self):
+        """채팅은 한 줄, 목표는 액션바로 2초마다(안 푼 방만), 강사가 켜면 미션 전체도 채팅에."""
+        for r in self.guide_rooms():
+            with self.subTest(room=r.rid):
+                sim = self.fresh()
+                p = sim.add_player(r.pad[0], 1, r.pad[1], tags=("fx_intro",))  # 첫 인사는 이미 본 아이
+                sim.tick(1)
+                chat = [e[2] for e in sim.log if e[0] == "tellraw" and e[1]]
+                self.assertEqual(len(chat), 1, f"{r.rid}: 들어갈 때 채팅이 한 줄이 아님 {chat}")
+                self.assertNotIn(r.mission, chat[0])
+                sim.tick(40)
+                bars = [e[2] for e in sim.log if e[0] == "title" and e[1] and e[2].startswith("actionbar")]
+                self.assertIn(f"actionbar §e{r.rid} 목표§r {r.goal}", bars)
+                self.assertTrue(all(r.rid in b for b in bars), f"{r.rid}: 다른 방 목표가 보임 {set(bars)}")
+                self.assertLessEqual(len(r.goal), 30, f"{r.rid}: 목표 한 줄이 너무 김")
+                sim.scores[(r.key, "fx")] = 1
+                sim.log.clear()
+                sim.tick(41)
+                self.assertFalse([e for e in sim.log if e[0] == "title" and e[1] and e[2].startswith("actionbar")],
+                                 f"{r.rid}: 푼 방인데 목표가 계속 뜸")
+        r = self.guide_rooms()[0]
+        sim = self.fresh()
+        t = sim.add_player(0, 1, 5, tags=("teacher",))
+        sim.run("sys/chat_on", ex=t)
+        p = sim.add_player(r.pad[0], 1, r.pad[1])
+        sim.tick(1)
+        self.assertTrue(any(r.mission in e[2] for e in sim.log if e[0] == "tellraw" and e[1]), "채팅 미션을 켜도 미션이 안 나옴")
+        sim.run("sys/chat_off", ex=t)
+        self.assertEqual(sim.scores.get(("chatmission", "fx")), 0)
+        sim.run("setup")
+        self.assertEqual(sim.scores.get(("chatmission", "fx")), 0)
 
     def test_guide_files_match_urls(self):
         with zipfile.ZipFile(self.out["mcworld"]) as z:
@@ -764,31 +790,43 @@ class TrainingWorld(WorldChecks, unittest.TestCase):
                   "#tutorial:https://github.com/sungJJoo/minecraft-ai-education/")
         for url in [start] + [r.guide for r in self.guide_rooms()]:
             self.assertTrue(url.startswith(prefix), url)
-            rel = url[len(prefix):] + ".md"
-            self.assertIn(rel, pxt["files"])
+            self.assertIn(url[len(prefix):] + ".md", pxt["files"])
 
     def test_guide_hints_hide_answers(self):
-        """튜토리얼 꼴 검사, 그리고 힌트 코드에 정답 숫자를 그대로 쓰지 않았는지."""
-        answers = {"training/r11": ["pos(3, -1, 2)"],
-                   "training/r21": ["agent.move(FORWARD, 4)", "agent.move(FORWARD, 3)", "TurnDirection.Right"],
-                   "training/r41": ["index < 5"]}
-        paths = [training.GUIDE_START] + list(training.GUIDES.values())
-        for path in paths:
+        """튜토리얼 꼴 검사, 그리고 힌트 코드에 정답을 그대로 쓰지 않았는지."""
+        handwritten = {"1-1": ["pos(3, -1, 2)"],
+                       "2-1": ["agent.move(FORWARD, 4)", "agent.move(FORWARD, 3)", "TurnDirection.Right"],
+                       "4-1": ["index < 5"]}
+        self.assertEqual(set(guides.HANDWRITTEN), set(handwritten))
+        docs = [(training.GUIDE_START, None, [])]
+        for r in self.guide_rooms():
+            spec = guides.ROOMS[r.rid]
+            docs.append((training.guide_path(r), r, handwritten.get(r.rid) or spec["avoid"]))
+            if r.rid not in handwritten:
+                self.assertTrue(spec["avoid"], f"{r.rid}: 정답 조각(avoid)이 비어 있음")
+        for path, r, avoid in docs:
             with open(os.path.join(GUIDE_REPO, path + ".md"), encoding="utf-8") as fp:
                 md = fp.read()
             self.assertTrue(md.startswith("# "), path)
             self.assertEqual(md.count("```") % 2, 0, f"{path}: 코드 칸이 안 닫힘")
             self.assertEqual(md.count("~hint"), md.count("hint~"), path)
             self.assertGreaterEqual(len(re.findall(r"^## ", md, re.M)), 3, path)
+            self.assertIn("▶", md, f"{path}: 실행 버튼 안내가 없음")
+            self.assertNotIn("ESC", md, path)
+            if r:
+                self.assertIn(r.rid, md.splitlines()[0])
+                self.assertIn("@showdialog", md, f"{path}: 미션 첫 화면이 없음")
             blocks = re.findall(r"```(\w+)\n(.*?)```", md, re.S)
             kinds = [k for k, _ in blocks]
             self.assertEqual(kinds.count("template"), 1, path)
-            chat = re.findall(r'player\.onChat\("([^"]+)"', dict(blocks)["template"])
-            self.assertEqual(len(chat), 1, path)
+            event = re.findall(r'player\.(onChat\("[^"]+"|onTravelled\(WALK)', dict(blocks)["template"])
+            self.assertEqual(len(event), 1, path)
             for kind, code in blocks:
                 self.assertIn(kind, ("template", "blocks"), path)
-                self.assertEqual(re.findall(r'player\.onChat\("([^"]+)"', code), chat, f"{path}: 채팅 명령이 다름")
-                for a in answers.get(path, []):
+                self.assertEqual(re.findall(r'player\.(onChat\("[^"]+"|onTravelled\(WALK)', code), event,
+                                 f"{path}: 이벤트 블록이 다름")
+                self.assertEqual(code.count("{"), code.count("}"), f"{path}: 괄호가 안 맞음")
+                for a in avoid:
                     self.assertNotIn(a, code, f"{path}: 힌트에 정답 {a}")
 
 
