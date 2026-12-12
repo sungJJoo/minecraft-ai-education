@@ -260,6 +260,7 @@ class Room:
         self.tick_extra = []
         self.open_subtitle = "다음 문이 열렸어"
         self.player_goal = None
+        self.guide = None  # 코드 빌더 가이드 주소(있으면 build_guides가 연결)
         self.interior = {self.w(b, a) for b in range(1, length + 1) for a in range(-half, half + 1)}
         self.local = {self.w(b, a): (b, a) for b in range(0, length + 2) for a in range(-half - 1, half + 2)}
         self.reset_xz = self.w(1, half)
@@ -697,6 +698,26 @@ def build_system(cfg):
         {"rawtext": [{"text": "§7(오래 걸리면 선생님이 채팅창에 /function setup 을 입력해 주세요.)"}]}, ensure_ascii=False))
 
 
+def build_guides(rooms):
+    """코드 빌더 가이드: 가이드가 있는 방에 처음 들어온 아이에게 그 방 튜토리얼을 연다.
+    codebuilder 명령은 따로 등록하는 틱 함수(sys/guide_tick)와 guide/*에만 둔다.
+    게임이 이 명령을 모르면 이 함수들만 안 불러와지고, sys/tick에서 이어지는 본 월드는 그대로 돈다."""
+    gt = fn("sys/guide_tick")
+    gt.comment("가이드 방마다 아이당 한 번만 연다(복도를 오가다 튜토리얼이 처음으로 돌아가지 않게)")
+    again = fn("guide/again")
+    again.comment("강사용: 내 가이드 기록을 지워, 가이드 방에 다시 들어가면 다시 열리게 한다")
+    for r in rooms:
+        if not r.guide:
+            continue
+        k = r.key
+        g = fn(f"guide/{k}")
+        g.add(f"tag @s add fx_g_{k}")
+        g.add(f"codebuilder navigate @s false {r.guide}")
+        gt.add(f"execute if score built fx matches 1 as @a[{r.volume()},tag=!fx_g_{k}] run function guide/{k}")
+        again.add(f"tag @s remove fx_g_{k}")
+    again.tellraw("@s", "§7가이드 기록을 지웠어. 가이드 방에 다시 들어가면 가이드가 열려.")
+
+
 def write_dialogue(bp_dir, npcs, texts):
     scenes = [{"scene_tag": scene, "npc_name": name, "text": texts[scene], "buttons": []} for (name, _, _, scene) in npcs]
     d = {"format_version": "1.17", "minecraft:npc_dialogue": {"scenes": scenes}}
@@ -802,8 +823,9 @@ def write_world(cfg):
     }
     with open(os.path.join(bp, "manifest.json"), "w", encoding="utf-8") as fp:
         json.dump(manifest, fp, ensure_ascii=False, indent=2)
+    roots = ["sys/tick"] + (["sys/guide_tick"] if "sys/guide_tick" in W.funcs else [])
     with open(os.path.join(bp, "functions", "tick.json"), "w", encoding="utf-8") as fp:
-        json.dump({"values": ["sys/tick"]}, fp)
+        json.dump({"values": roots}, fp)
     for path, f in W.funcs.items():
         p = os.path.join(bp, "functions", path + ".mcfunction")
         os.makedirs(os.path.dirname(p), exist_ok=True)
@@ -820,6 +842,9 @@ def write_world(cfg):
         fp.write(cfg["world_name"])
     with open(os.path.join(world, "world_behavior_packs.json"), "w", encoding="utf-8") as fp:
         json.dump([{"pack_id": cfg["bp_uuid"], "version": ver[:3]}], fp, indent=2)
+    if cfg.get("education"):
+        with open(os.path.join(world, "education.json"), "w", encoding="utf-8") as fp:
+            json.dump(cfg["education"], fp, ensure_ascii=False, indent=2)
 
     dist = os.path.join(ROOT, "dist")
     os.makedirs(dist, exist_ok=True)

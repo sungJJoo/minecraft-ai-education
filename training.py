@@ -4,7 +4,7 @@ import json
 import engine as E
 from engine import agent_room, grid_room, rel, tp_room, vec, world_xz
 
-VERSION = "0.4"
+VERSION = "0.5"
 WORLD_NAME = "코딩 탈출 작전 - 연구원 훈련소 v" + VERSION
 SPAWN = (0, 1, 5)
 SPAWN_YAW = 180
@@ -19,6 +19,10 @@ STYLE = E.Style(floor="smooth_stone", base="light_gray_concrete", wall="white_co
                 ceil_light=False, cover="deepslate_tiles")
 BADGE_SPOT = {1: (0, -2), 2: (2, 0), 3: (0, 2), 4: (-2, 0)}
 GATE_FROM = 4  # 4단계부터 균형 규칙 문이 있다
+# 코드 빌더 가이드(MakeCode 튜토리얼). 저장소의 training/<이름>.md
+GUIDE_BASE = "https://minecraft.makecode.com/#tutorial:https://github.com/sungJJoo/minecraft-ai-education/"
+GUIDE_START = "training/start"
+GUIDES = {"1-1": "training/r11", "2-1": "training/r21", "4-1": "training/r41"}
 AHEAD = 3  # 가장 느린 트랙보다 3단계까지 앞설 수 있다
 
 SIGNALS = {
@@ -591,6 +595,13 @@ def main():
                 r.answer = r.answer.replace("{key}", f"{x}, 0, {z}")
     add_progress(rooms_by_track)
     gates = add_gates(rooms_by_track)
+    for rooms in rooms_by_track.values():
+        for r in rooms:
+            if r.rid in GUIDES:
+                r.guide = GUIDE_BASE + GUIDES[r.rid]
+                r.enter_extra.append("tellraw @s " + json.dumps(
+                    {"rawtext": [{"text": "§b[가이드] 이 방에는 코드 빌더 가이드가 있어. C 키를 눌러 봐!"}]},
+                    ensure_ascii=False))
     for t, rooms in rooms_by_track.items():
         for r in rooms:
             r.finish()
@@ -637,10 +648,13 @@ def main():
                      "단계마다 코드로 문을 열면 내가 들은 이상한 '신호 기록'을 하나씩 알려 줄게."],
     )
     E.build_system(cfg)
+    E.build_guides(E.W.rooms)
     out = E.write_world(dict(
         slug="training", bp_name="coding_escape_training", pack_title="코딩 탈출 작전 · 연구원 훈련소 v" + VERSION,
         bp_uuid="3b7e9c41-5d2a-4f86-a1c3-7e0d9b2f6a14", module_uuid="c84f2d19-6a3e-4b70-9d15-2e8a7f4c1b63",
         version=VERSION, world_name=WORLD_NAME, spawn=SPAWN, seed=20261212, npcs=npcs(), npc_text=NPC_TEXT,
+        education={"codebuilder": {"defaulturi": GUIDE_BASE + GUIDE_START, "disableLegacyTitleBar": True,
+                                   "capabilities": {"agent": {"permissions": {"canModifyBlocks": True}}}}},
         file_base=f"코딩탈출작전_훈련소_v{VERSION}"))
     out.update(rooms_by_track=rooms_by_track, gates=gates, ends=ends)
     return out

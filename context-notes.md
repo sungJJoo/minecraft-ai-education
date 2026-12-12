@@ -58,3 +58,17 @@
 - 교차 단서는 방 3에 들어가면 미션 글에 '○○ 날개에 보내는 단서'로 보인다(좌표 ← 반복 ← 조건 ← 에이전트 ← 좌표).
   통제실 단서는 방 3을 열 때 모두에게 채팅으로 나오고, 통제실 입구 에메랄드 '단서 기록판'에서 다시 볼 수 있다.
 - 날개 끝 복도에 닿으면 로비로 순간이동(다른 날개를 도우러 가기 쉽게).
+
+## v0.5 (2026-12-12) 코드 빌더 가이드 시범
+- 사용자 질문: C 키 눌렀을 때 공식 라이브러리처럼 "여기는 이런 코드를 써야 해요" 가이드가 뜨게 할 수 있나 → 가능(조건부).
+  사용자 요청: GitHub 계정 sungJJoo에 저장소 minecraft-ai-education을 새로 만들어 쓰기. 이 세션은 저장소 생성 권한이 없어 사용자에게 만들어 달라고 함.
+- 확인한 것: MakeCode 사용자 튜토리얼 = 공개 GitHub 저장소의 마크다운. 주소 `https://minecraft.makecode.com/#tutorial:https://github.com/<사용자>/<저장소>/<경로(.md 뺌)>`.
+  pxt.json에 files 목록과 "supportedTargets": ["minecraft"] (공개 예시 CodeFever-VZW/MinecraftTutorials, EdWingsMC/Tutorials와 같은 꼴).
+  `##` = 단계, ```blocks = 힌트 코드(그 단계 도구 상자도 이 블록만), ```template = 시작 코드, ~hint … hint~ = 접는 힌트.
+- 게임 쪽(포럼 보고, 26.34에서 미확인): `/execute as @p run codebuilder navigate @s false <주소>`. 월드 education.json의
+  codebuilder.defaulturi(C 키로 여는 주소, 월드당 하나)가 있어야 한다는 보고. 1.21.132에서 navigate가 처음 한 번만 먹는 버그 보고(2026-02, 해결 소식 없음).
+  같은 예시 education.json에 codebuilder.capabilities.agent.permissions.canModifyBlocks = true → 모험 모드 에이전트 블록 놓기에 도움될 수 있음(미확인).
+- 결정: 가이드 명령은 sys/guide_tick(따로 등록한 틱 함수)과 guide/*에만. 명령을 게임이 모르면 이 함수들만 안 불러와지고 본 월드는 멀쩡.
+  방마다 아이당 한 번만 연다(복도를 오가다 튜토리얼이 처음으로 돌아가 코드를 잃지 않게). 다시 열기는 강사 `/function guide/again`.
+- 힌트 코드는 예시 숫자만(정답 숫자 X). 블록 종류·순서는 보여 주고, 칸 세기·좌표 읽기는 아이 몫.
+- 채팅 명령: 1-1 '열쇠', 2-1 '출발', 4-1 '다리' (월드 미션 글에 이미 한글 채팅 명령 '암호', '온도'가 있음).
