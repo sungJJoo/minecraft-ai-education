@@ -39,5 +39,5 @@ C 키 기본 화면은 education.json의 defaulturi(시작 안내 튜토리얼).
 - [x] engine.py: 방별 가이드 경로, sys/guide_tick·guide/<방>·guide/again, tick.json 두 뿌리, education.json
 - [x] training.py: v0.5, 가이드 방 3개 지정, 들어올 때 'C 키' 안내
 - [x] test_worlds.py: 가이드 분리(본 틱에서 안 닿음), 방마다 한 번만 열림, 파일·URL 맞음, 힌트에 정답 없음 (45개 통과, 일부러 심은 잘못 3개 모두 잡음)
-- [ ] 묶기, 프로젝트 파일 복사, 커밋
-- [ ] GitHub 저장소에 올리기 (사용자가 저장소를 만들면)
+- [x] 묶기, 프로젝트 파일 복사, 커밋
+- [x] GitHub 저장소에 올리기: https://github.com/sungJJoo/minecraft-ai-education (공개, main)
