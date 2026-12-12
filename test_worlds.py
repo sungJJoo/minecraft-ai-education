@@ -255,7 +255,7 @@ class Sim:
             return
         if head == "codebuilder":
             _, act, sel, flag, url = line.split()
-            assert (act, flag) == ("navigate", "false"), line
+            assert act == "navigate" and flag in ("true", "false"), line
             for p in self.select(sel, ex):
                 self.log.append(("codebuilder", self.players.index(p), url))
             return
@@ -633,7 +633,7 @@ def out_world_name(name):
 
 class TrainingWorld(WorldChecks, unittest.TestCase):
     NAME = "training"
-    VERSION = [0, 5, 0]
+    VERSION = [0, 5, 1]
     TICK_ROOTS = ["sys/tick", "sys/guide_tick"]
 
     def prepare_walk(self, sim):
@@ -755,13 +755,13 @@ class TrainingWorld(WorldChecks, unittest.TestCase):
             edu = json.loads(z.read("education.json"))
         start = edu["codebuilder"]["defaulturi"]
         self.assertEqual(start, training.GUIDE_BASE + training.GUIDE_START)
-        self.assertTrue(edu["codebuilder"]["capabilities"]["agent"]["permissions"]["canModifyBlocks"])
         with open(os.path.join(GUIDE_REPO, "pxt.json"), encoding="utf-8") as fp:
             pxt = json.load(fp)
         self.assertEqual(pxt["supportedTargets"], ["minecraft"])
         for f in pxt["files"]:
             self.assertTrue(os.path.exists(os.path.join(GUIDE_REPO, f)), f"pxt.json에 있는데 파일 없음: {f}")
-        prefix = "https://minecraft.makecode.com/#tutorial:https://github.com/sungJJoo/minecraft-ai-education/"
+        prefix = ("https://minecraft.makecode.com/?ipc=1&lockedEditor=1&inGame=1"
+                  "#tutorial:https://github.com/sungJJoo/minecraft-ai-education/")
         for url in [start] + [r.guide for r in self.guide_rooms()]:
             self.assertTrue(url.startswith(prefix), url)
             rel = url[len(prefix):] + ".md"

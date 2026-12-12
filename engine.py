@@ -712,7 +712,8 @@ def build_guides(rooms):
         k = r.key
         g = fn(f"guide/{k}")
         g.add(f"tag @s add fx_g_{k}")
-        g.add(f"codebuilder navigate @s false {r.guide}")
+        # true = 코드 빌더를 바로 띄운다(공식 월드가 과제 시작 때 쓰는 값). false는 주소만 바꾼다
+        g.add(f"codebuilder navigate @s true {r.guide}")
         gt.add(f"execute if score built fx matches 1 as @a[{r.volume()},tag=!fx_g_{k}] run function guide/{k}")
         again.add(f"tag @s remove fx_g_{k}")
     again.tellraw("@s", "§7가이드 기록을 지웠어. 가이드 방에 다시 들어가면 가이드가 열려.")

@@ -41,3 +41,8 @@ C 키 기본 화면은 education.json의 defaulturi(시작 안내 튜토리얼).
 - [x] test_worlds.py: 가이드 분리(본 틱에서 안 닿음), 방마다 한 번만 열림, 파일·URL 맞음, 힌트에 정답 없음 (45개 통과, 일부러 심은 잘못 3개 모두 잡음)
 - [x] 묶기, 프로젝트 파일 복사, 커밋
 - [x] GitHub 저장소에 올리기: https://github.com/sungJJoo/minecraft-ai-education (공개, main)
+
+# 체크리스트 — 훈련소 v0.5.1: 가이드가 안 뜨는 문제 (2026-12-12)
+- [x] 공식 교육 월드의 education.json·codebuilder navigate와 대조
+- [x] 주소에 ?ipc=1&lockedEditor=1&inGame=1, 방 입장 때 navigate true(바로 띄움), education.json 공식 꼴로
+- [x] 검사 45개 통과, 묶기, 프로젝트 파일 복사
