@@ -2,9 +2,10 @@
 import json
 
 import engine as E
+import guides
 from engine import agent_room, grid_room, rel, tp_room, vec, world_xz
 
-VERSION = "0.5.1"
+VERSION = "0.6"
 WORLD_NAME = "코딩 탈출 작전 - 연구원 훈련소 v" + VERSION
 SPAWN = (0, 1, 5)
 SPAWN_YAW = 180
@@ -24,7 +25,6 @@ GATE_FROM = 4  # 4단계부터 균형 규칙 문이 있다
 GUIDE_BASE = ("https://minecraft.makecode.com/?ipc=1&lockedEditor=1&inGame=1"
               "#tutorial:https://github.com/sungJJoo/minecraft-ai-education/")
 GUIDE_START = "training/start"
-GUIDES = {"1-1": "training/r11", "2-1": "training/r21", "4-1": "training/r41"}
 AHEAD = 3  # 가장 느린 트랙보다 3단계까지 앞설 수 있다
 
 SIGNALS = {
@@ -583,6 +583,10 @@ def add_gates(rooms_by_track):
     return gates
 
 
+def guide_path(r):
+    return f"training/{r.key}"
+
+
 def main():
     E.begin("연구원 훈련소", TRACKS, STYLE)
     rooms_by_track, ends = {}, {}
@@ -598,12 +602,9 @@ def main():
     add_progress(rooms_by_track)
     gates = add_gates(rooms_by_track)
     for rooms in rooms_by_track.values():
-        for r in rooms:
-            if r.rid in GUIDES:
-                r.guide = GUIDE_BASE + GUIDES[r.rid]
-                r.enter_extra.append("tellraw @s " + json.dumps(
-                    {"rawtext": [{"text": "§b[가이드] 코드 빌더에 이 방 가이드가 열려. 닫았다가 다시 보려면 C 키!"}]},
-                    ensure_ascii=False))
+        for r in rooms:  # 모든 방에 가이드(training/<방>.md)와 화면 아래 목표 한 줄
+            r.guide = GUIDE_BASE + guide_path(r)
+            r.goal = guides.ROOMS[r.rid]["goal"]
     for t, rooms in rooms_by_track.items():
         for r in rooms:
             r.finish()
