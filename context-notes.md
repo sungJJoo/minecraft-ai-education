@@ -74,3 +74,10 @@
 - 채팅 명령: 1-1 '열쇠', 2-1 '출발', 4-1 '다리' (월드 미션 글에 이미 한글 채팅 명령 '암호', '온도'가 있음).
 - 2026-12-12 사용자가 저장소를 만듦 → 프로젝트 저장소 목록에 추가, 가이드 4개 올림(공개 확인). 프로젝트 파일에도 사본(coding-escape/minecraft-ai-education/).
 - 검사를 돌리면 엔진 폴더에 out/, dist/가 생긴다 → 프로젝트 파일 source/에서는 돌리지 말고 작업 폴더에서 돌린다.
+
+## v0.5.1 (2026-12-12) 가이드가 안 뜬다는 사용자 보고
+- 사용자 스크린샷: 로비에서 C → 예전 자기 프로젝트(에이전트 코드)가 그대로 열림, 채팅엔 방 입장 글 없음(가이드 방엔 아직 안 들어간 듯).
+- 공식 교육 월드 소스(Causeway Digital Python Islands, Seymour Island)와 대조해서 고침.
+  - 주소: `https://minecraft.makecode.com/?ipc=1&lockedEditor=1&inGame=1#tutorial:https://github.com/...` (ipc=1&inGame=1 빠져 있었음)
+  - navigate 두 번째 값: 공식 월드는 과제 시작 때 true(바로 띄움), 초기화 때 false → 방 입장은 true로.
+  - education.json: 공식 꼴(codebuilder.defaulturi + canResize)만 남김. 포럼에서 본 capabilities·disableLegacyTitleBar는 근거가 약해 뺌.
