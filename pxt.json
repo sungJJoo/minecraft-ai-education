@@ -1,0 +1,22 @@
+{
+    "name": "minecraft-ai-education",
+    "version": "0.5.0",
+    "description": "폭스 AI 연구소 · 코딩 탈출 작전 코드 빌더 가이드",
+    "license": "none",
+    "dependencies": {
+        "core": "*"
+    },
+    "files": [
+        "README.md",
+        "training/start.md",
+        "training/r11.md",
+        "training/r21.md",
+        "training/r41.md"
+    ],
+    "testFiles": [],
+    "public": true,
+    "supportedTargets": [
+        "minecraft"
+    ],
+    "preferredEditor": "blocks"
+}
