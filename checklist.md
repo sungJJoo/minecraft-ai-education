@@ -28,3 +28,16 @@
 - [x] 검사로 찾은 버그: '모든 칸에 다 놓기'가 문을 열던 문제 → 틀림 검사를 열림 검사보다 먼저
 - [x] v0.3 생성기(build.py, test_build.py) 정리 (git 기록에 남음)
 - [x] .mcworld 2개 묶기, 프로젝트 파일 복사, 안내서(정답 코드집) 갱신, 기획서 단계표 맞추기
+
+# 체크리스트 — 훈련소 v0.5: 코드 빌더 가이드 시범 (2026-12-12)
+계획: MakeCode 튜토리얼(마크다운)을 공개 GitHub 저장소 sungJJoo/minecraft-ai-education에 두고,
+훈련소 월드가 가이드 방(1-1, 2-1, 4-1)에 처음 들어온 아이에게 `codebuilder navigate`로 그 방 가이드를 연다.
+가이드 명령은 별도 틱 함수(sys/guide_tick)에만 두어, 명령이 실패해도 본 월드는 그대로 돌게 한다.
+C 키 기본 화면은 education.json의 defaulturi(시작 안내 튜토리얼).
+- [x] 튜토리얼 형식·블록 이름 확인 (makecode.com 문서, 실제로 쓰이는 공개 저장소 예시)
+- [x] 가이드 저장소: pxt.json, README.md, training/start.md, r11.md, r21.md, r41.md (힌트는 예시 숫자, 정답 그대로 안 보여 주기)
+- [x] engine.py: 방별 가이드 경로, sys/guide_tick·guide/<방>·guide/again, tick.json 두 뿌리, education.json
+- [x] training.py: v0.5, 가이드 방 3개 지정, 들어올 때 'C 키' 안내
+- [x] test_worlds.py: 가이드 분리(본 틱에서 안 닿음), 방마다 한 번만 열림, 파일·URL 맞음, 힌트에 정답 없음 (45개 통과, 일부러 심은 잘못 3개 모두 잡음)
+- [ ] 묶기, 프로젝트 파일 복사, 커밋
+- [ ] GitHub 저장소에 올리기 (사용자가 저장소를 만들면)

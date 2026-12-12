@@ -24,6 +24,7 @@ KNOWN_BLOCKS = {
 IGNORED = {"playsound", "gamerule", "time", "weather", "setworldspawn", "kill", "summon", "dialogue", "tickingarea"}
 
 _BUILT = {}
+GUIDE_REPO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "minecraft-ai-education")
 
 
 def use(name):
@@ -181,6 +182,8 @@ class Sim:
     def tick(self, n=1):
         for _ in range(n):
             self.run("sys/tick")
+            if "sys/guide_tick" in self.funcs:
+                self.run("sys/guide_tick")
 
     def cmd(self, line, ex, pos, depth):
         line = line.strip()
@@ -249,6 +252,12 @@ class Sim:
             if head == "tellraw":
                 text = "".join(r["text"] for r in json.loads(text)["rawtext"])
             self.log.append((head, len(who), text))
+            return
+        if head == "codebuilder":
+            _, act, sel, flag, url = line.split()
+            assert (act, flag) == ("navigate", "false"), line
+            for p in self.select(sel, ex):
+                self.log.append(("codebuilder", self.players.index(p), url))
             return
         if head in IGNORED:
             return
@@ -437,9 +446,9 @@ class WorldChecks:
         out = self.out
         with open(os.path.join(out["bp"], "manifest.json"), encoding="utf-8") as fp:
             man = json.load(fp)
-        self.assertEqual(man["header"]["version"], [0, 4, 0])
+        self.assertEqual(man["header"]["version"], self.VERSION)
         with open(os.path.join(out["bp"], "functions", "tick.json")) as fp:
-            self.assertEqual(json.load(fp)["values"], ["sys/tick"])
+            self.assertEqual(json.load(fp)["values"], self.TICK_ROOTS)
         with zipfile.ZipFile(out["mcworld"]) as z:
             names = z.namelist()
             self.assertIn("level.dat", names)
@@ -624,6 +633,8 @@ def out_world_name(name):
 
 class TrainingWorld(WorldChecks, unittest.TestCase):
     NAME = "training"
+    VERSION = [0, 5, 0]
+    TICK_ROOTS = ["sys/tick", "sys/guide_tick"]
 
     def prepare_walk(self, sim):
         for t in (1, 2, 3, 4):
@@ -682,11 +693,111 @@ class TrainingWorld(WorldChecks, unittest.TestCase):
             sim.run(f"r/{r.key}/tick")
         self.assertEqual(Sim.cell(q)[::2], r.safe[0])
 
+    # 코드 빌더 가이드 (v0.5 시범)
+    def guide_rooms(self):
+        return [r for r in self.rooms if r.guide]
+
+    def test_guides_isolated_from_world(self):
+        """codebuilder 명령을 게임이 몰라 가이드 함수가 안 불러와져도 본 월드는 그대로여야 한다."""
+        guide_funcs = {n for n in self.funcs if n.startswith("guide/")} | {"sys/guide_tick"}
+        for name, lines in self.funcs.items():
+            if name in guide_funcs:
+                continue
+            for line in lines:
+                self.assertNotIn("codebuilder", line, name)
+                for ref in re.findall(r"function (\S+)", line):
+                    self.assertNotIn(ref, guide_funcs, f"{name}이(가) 가이드 함수를 부름")
+        without = {n: l for n, l in self.funcs.items() if n not in guide_funcs}
+        sim = Sim(without)
+        sim.add_player(0, 1, 5)
+        sim.tick(101)
+        self.assertEqual(sim.scores.get(("built", "fx")), 1, "가이드 함수 없이 월드가 지어지지 않음")
+        r = self.guide_rooms()[0]
+        self.assertTrue(solve(sim, r))
+        sim.tick(1)
+        self.assertEqual(sim.scores.get((r.key, "fx")), 1)
+        self.assertTrue(door_open(sim, r), "가이드 함수 없이 문이 안 열림")
+
+    def test_guide_opens_once_per_room(self):
+        self.assertEqual([r.rid for r in self.guide_rooms()], ["1-1", "2-1", "4-1"])
+        sim = self.fresh()
+        p = sim.add_player(0, 1, 5)
+        sim.tick(3)
+
+        def opened():
+            return [e for e in sim.log if e[0] == "codebuilder"]
+        self.assertEqual(opened(), [], "로비에서 가이드가 열림")
+        for r in self.guide_rooms():
+            n = len(opened())
+            p["pos"] = [r.pad[0] + 0.5, 1.0, r.pad[1] + 0.5]
+            sim.tick(1)
+            self.assertEqual(opened()[n:], [("codebuilder", 0, r.guide)], r.rid)
+            self.assertTrue(any("[가이드]" in e[2] for e in sim.log if e[0] == "tellraw"), r.rid)
+            sim.tick(20)
+            self.assertEqual(len(opened()), n + 1, f"{r.rid}: 가이드가 여러 번 열림")
+        plain = self.out["rooms_by_track"][1][1]
+        self.assertIsNone(plain.guide)
+        n = len(opened())
+        p["pos"] = [plain.pad[0] + 0.5, 1.0, plain.pad[1] + 0.5]
+        sim.tick(5)
+        self.assertEqual(len(opened()), n, "가이드 없는 방에서 열림")
+        first = self.guide_rooms()[0]
+        q = sim.add_player(first.pad[0], 1, first.pad[1])
+        sim.tick(1)
+        self.assertEqual(opened()[-1], ("codebuilder", 1, first.guide), "둘째 아이에게 안 열림")
+        sim.run("guide/again", ex=p)
+        p["pos"] = [first.pad[0] + 0.5, 1.0, first.pad[1] + 0.5]
+        sim.tick(1)
+        self.assertEqual(opened()[-1], ("codebuilder", 0, first.guide), "guide/again 뒤 다시 안 열림")
+
+    def test_guide_files_match_urls(self):
+        with zipfile.ZipFile(self.out["mcworld"]) as z:
+            edu = json.loads(z.read("education.json"))
+        start = edu["codebuilder"]["defaulturi"]
+        self.assertEqual(start, training.GUIDE_BASE + training.GUIDE_START)
+        self.assertTrue(edu["codebuilder"]["capabilities"]["agent"]["permissions"]["canModifyBlocks"])
+        with open(os.path.join(GUIDE_REPO, "pxt.json"), encoding="utf-8") as fp:
+            pxt = json.load(fp)
+        self.assertEqual(pxt["supportedTargets"], ["minecraft"])
+        for f in pxt["files"]:
+            self.assertTrue(os.path.exists(os.path.join(GUIDE_REPO, f)), f"pxt.json에 있는데 파일 없음: {f}")
+        prefix = "https://minecraft.makecode.com/#tutorial:https://github.com/sungJJoo/minecraft-ai-education/"
+        for url in [start] + [r.guide for r in self.guide_rooms()]:
+            self.assertTrue(url.startswith(prefix), url)
+            rel = url[len(prefix):] + ".md"
+            self.assertIn(rel, pxt["files"])
+
+    def test_guide_hints_hide_answers(self):
+        """튜토리얼 꼴 검사, 그리고 힌트 코드에 정답 숫자를 그대로 쓰지 않았는지."""
+        answers = {"training/r11": ["pos(3, -1, 2)"],
+                   "training/r21": ["agent.move(FORWARD, 4)", "agent.move(FORWARD, 3)", "TurnDirection.Right"],
+                   "training/r41": ["index < 5"]}
+        paths = [training.GUIDE_START] + list(training.GUIDES.values())
+        for path in paths:
+            with open(os.path.join(GUIDE_REPO, path + ".md"), encoding="utf-8") as fp:
+                md = fp.read()
+            self.assertTrue(md.startswith("# "), path)
+            self.assertEqual(md.count("```") % 2, 0, f"{path}: 코드 칸이 안 닫힘")
+            self.assertEqual(md.count("~hint"), md.count("hint~"), path)
+            self.assertGreaterEqual(len(re.findall(r"^## ", md, re.M)), 3, path)
+            blocks = re.findall(r"```(\w+)\n(.*?)```", md, re.S)
+            kinds = [k for k, _ in blocks]
+            self.assertEqual(kinds.count("template"), 1, path)
+            chat = re.findall(r'player\.onChat\("([^"]+)"', dict(blocks)["template"])
+            self.assertEqual(len(chat), 1, path)
+            for kind, code in blocks:
+                self.assertIn(kind, ("template", "blocks"), path)
+                self.assertEqual(re.findall(r'player\.onChat\("([^"]+)"', code), chat, f"{path}: 채팅 명령이 다름")
+                for a in answers.get(path, []):
+                    self.assertNotIn(a, code, f"{path}: 힌트에 정답 {a}")
+
 
 # ---------------------------------------------------------------- 최종 탈출
 
 class FinalWorld(WorldChecks, unittest.TestCase):
     NAME = "final"
+    VERSION = [0, 4, 0]
+    TICK_ROOTS = ["sys/tick"]
 
     def prepare_walk(self, sim):
         pass
