@@ -5,10 +5,12 @@
 게임의 실제 텍스처·로고는 쓰지 않는다. 픽셀 글꼴은 갈무리(Galmuri, SIL OFL).
 방 지도는 생성기가 실제로 지은 블록(검사용 Sim으로 setup을 돌린 결과)에서 그린다.
 정답 숫자는 쓰지 않는다: 아이가 지도에서 세어 빈칸에 쓴다."""
+import base64
 import html
 import os
 import random
-from urllib.parse import quote
+import struct
+import zlib
 
 import engine as E
 import training
@@ -31,12 +33,29 @@ def shade(hex_color, k):
     return f"#{f(r):02x}{f(g):02x}{f(b):02x}"
 
 
-def tex(pid, base, seed, kind="noise"):
-    """8×8 픽셀 텍스처 패턴(지도 한 칸). kind: noise, wool, bevel(금 블록처럼 가장자리 밝고 어둡게), frame(테두리 진하게)."""
+def png_uri(grid, scale):
+    """픽셀 격자(줄마다 '#rrggbb' 또는 None=투명) → 가장 가까운 점으로 키운 PNG 데이터 주소.
+    PDF에서 칸마다 사각형 수천 개가 되지 않게 텍스처는 작은 그림 한 장으로 넣는다."""
+    raw = b""
+    for row in grid:
+        line = b"".join((bytes.fromhex(c[1:]) + b"\xff") if c else b"\0\0\0\0" for c in row for _ in range(scale))
+        raw += (b"\0" + line) * scale
+    w, h = len(grid[0]) * scale, len(grid) * scale
+
+    def chunk(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
+    data = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
+    return "data:image/png;base64," + base64.b64encode(data).decode()
+
+
+def tex(base, seed, kind="noise"):
+    """8×8 픽셀 텍스처(지도 한 칸). kind: noise, wool, bevel(금 블록처럼 가장자리 밝고 어둡게),
+    frame(테두리 진하게), cry(보라 점)."""
     rnd = random.Random(seed)
-    p = CELL / 8
-    out = [f'<pattern id="{pid}" width="{CELL}" height="{CELL}" patternUnits="userSpaceOnUse">']
+    grid = []
     for y in range(8):
+        row = []
         for x in range(8):
             k = rnd.choice((-.08, -.04, 0, 0, .04, .08))
             if kind == "wool" and (x + y) % 3 == 0:
@@ -45,9 +64,9 @@ def tex(pid, base, seed, kind="noise"):
                 k = .45 if x == 0 or y == 0 else -.3 if x == 7 or y == 7 else (.25 if (x, y) in ((2, 2), (3, 2), (2, 3)) else k)
             if kind == "frame" and (x in (0, 7) or y in (0, 7)):
                 k = -.18
-            out.append(f'<rect x="{x * p}" y="{y * p}" width="{p}" height="{p}" fill="{shade(base, k)}"/>')
-    out.append("</pattern>")
-    return "".join(out)
+            row.append("#a335ee" if kind == "cry" and (x, y) in ((1, 2), (5, 1), (3, 5), (6, 6)) else shade(base, k))
+        grid.append(row)
+    return grid
 
 
 def sprite(rows, pal, size):
@@ -116,52 +135,52 @@ def arrow_at(cx, cy, s):
                    for y, row in enumerate(ARROW) for x, ch in enumerate(row) if ch != ".")
 
 
-def bg_svg(kind):
-    """머리 띠 배경(흙 + 풀) 데이터 주소. 16×16 픽셀, 화면에서 3배로 키운다."""
+def bg_png(kind):
+    """머리 띠 배경(흙 + 풀) 데이터 주소. 16×16 픽셀을 3배로(화면에서 48px 칸)."""
     rnd = random.Random(7 if kind == "dirt" else 8)
-    cells = []
+    grid = []
     for y in range(16):
+        row = []
         for x in range(16):
             if kind == "dirt":
-                c = rnd.choice(("#866043", "#866043", "#79553a", "#96704e", "#6c4a30", "#8f6a4a"))
+                row.append(rnd.choice(("#866043", "#866043", "#79553a", "#96704e", "#6c4a30", "#8f6a4a")))
             else:
                 depth = 3 + (rnd.random() < .45) + (rnd.random() < .25) + (x % 5 == 0)
-                if y >= depth:
-                    continue
                 c = rnd.choice(("#5d9c32", "#6aad3a", "#4f8a2a", "#7cbd4b"))
-            cells.append(f'<rect x="{x}" y="{y}" width="1" height="1" fill="{c}"/>')
-    svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges">{"".join(cells)}</svg>'
-    return "data:image/svg+xml," + quote(svg)
+                row.append(c if y < depth else None)
+        grid.append(row)
+    return png_uri(grid, 3)
 
 
 # ---------------------------------------------------------------- 지도 텍스처
 
-TEX = [("t-floor", "#c9c9c4", 1, "frame"), ("t-wall", "#7bc043", 2, "noise"), ("t-gold", "#f8d12f", 3, "bevel"),
-       ("t-yellow", "#f2d531", 4, "wool"), ("t-lblue", "#6cc3ef", 5, "wool"), ("t-orange", "#f39a2b", 6, "wool"),
-       ("t-pink", "#f4a3c0", 7, "wool"), ("t-white", "#f4f4f4", 8, "wool"), ("t-lgray", "#b9b9b9", 9, "wool"),
-       ("t-lime", "#74c22a", 10, "wool"), ("t-pit", "#2f3039", 11, "noise"), ("t-cry", "#2a1245", 12, "noise"),
-       ("t-low", "#8e8e88", 13, "bevel")]
-TILE = {"smooth_stone": "t-floor", "yellow_wool": "t-yellow", "light_blue_wool": "t-lblue", "orange_wool": "t-orange",
-        "pink_wool": "t-pink", "white_wool": "t-white", "light_gray_wool": "t-lgray", "lime_wool": "t-lime",
-        "gold_block": "t-gold", "crying_obsidian": "t-cry"}
+def ring_grid(colors):
+    """가운데로 갈수록 바뀌는 고리 무늬(빛나는 열쇠 구멍). colors[0]이 바깥 줄."""
+    return [[colors[min(x, y, 7 - x, 7 - y)] for x in range(8)] for y in range(8)]
 
 
-def defs():
-    cry = "".join(f'<rect x="{x * 3}" y="{y * 3}" width="3" height="3" fill="#a335ee"/>' for (x, y) in ((1, 2), (5, 1), (3, 5), (6, 6)))
-    return (f'<svg width="0" height="0" style="position:absolute"><defs>{"".join(tex(*t) for t in TEX)}'
-            f'<pattern id="t-cry2" width="{CELL}" height="{CELL}" patternUnits="userSpaceOnUse">'
-            f'<rect width="{CELL}" height="{CELL}" fill="url(#t-cry)"/>{cry}</pattern>'
-            f'<radialGradient id="glow"><stop offset="0" stop-color="#ffffff"/><stop offset=".45" stop-color="#bff3ec"/>'
-            f'<stop offset="1" stop-color="#3d8f86"/></radialGradient></defs></svg>')
+TEX = {"floor": tex("#c9c9c4", 1, "frame"), "wall": tex("#7bc043", 2), "gold": tex("#f8d12f", 3, "bevel"),
+       "yellow": tex("#f2d531", 4, "wool"), "lblue": tex("#6cc3ef", 5, "wool"), "orange": tex("#f39a2b", 6, "wool"),
+       "pink": tex("#f4a3c0", 7, "wool"), "white": tex("#f4f4f4", 8, "wool"), "lgray": tex("#b9b9b9", 9, "wool"),
+       "lime": tex("#74c22a", 10, "wool"), "pit": tex("#2f3039", 11), "cry": tex("#2a1245", 12, "cry"),
+       "low": tex("#8e8e88", 13, "bevel"), "key": ring_grid(["#141418", "#3d8f86", "#bff3ec", "#ffffff"]),
+       "bars": [["#b8bec7" if x in (1, 4, 6) else "#3b3d42" for x in range(8)] for _ in range(8)]}
+TILE = {"smooth_stone": "floor", "yellow_wool": "yellow", "light_blue_wool": "lblue", "orange_wool": "orange",
+        "pink_wool": "pink", "white_wool": "white", "light_gray_wool": "lgray", "lime_wool": "lime",
+        "gold_block": "gold", "crying_obsidian": "cry"}
 
 
-def swatch(fill, extra=""):
-    return f'<svg viewBox="0 0 {CELL} {CELL}" class="sw" aria-hidden="true"><rect width="{CELL}" height="{CELL}" fill="{fill}"/>{extra}</svg>'
+def tiles_png(names, scale=4):
+    """이름 격자(줄 목록) → 칸마다 8×8 텍스처를 붙인 PNG 한 장. PDF가 칸마다 그림을 따로 넣지 않게 한다."""
+    grid = []
+    for row in names:
+        for y in range(8):
+            grid.append([c for n in row for c in TEX[n][y]])
+    return png_uri(grid, scale)
 
 
-def keyhole(X, Y):
-    return (f'<rect x="{X}" y="{Y}" width="{CELL}" height="{CELL}" fill="#141418"/>'
-            f'<rect x="{X + 3}" y="{Y + 3}" width="{CELL - 6}" height="{CELL - 6}" fill="url(#glow)"/>')
+def swatch(name):
+    return f'<img class="sw" src="{tiles_png([[name]], 2)}" alt="">'
 
 
 # ---------------------------------------------------------------- 방 지도
@@ -173,35 +192,27 @@ def room_map(sim, r):
     w, h = len(cols) * CELL, len(rows) * CELL
     top = CELL  # 위 '문' 글자 자리(텍스처가 칸에 맞게 CELL 배수)
     out = [f'<svg class="map px" viewBox="0 0 {w} {h + 2 * CELL}" role="img" aria-label="{html.escape(r.label)} 지도">']
-    pad = None
+    pad, names = None, []
 
     def hole(b, a):
         x, z = r.w(b, a)
         return sim.get(x, 0, z) == "air" and sim.get(x, -1, z) != E.W.style.key_glow
 
+    def name(b, a):
+        x, z = r.w(b, a)
+        y0, y1 = sim.get(x, 0, z), sim.get(x, 1, z)
+        if b in (0, r.L + 1) or abs(a) == r.hw + 1:  # 벽 줄: 문(쇠창살), 입구, 벽
+            return "bars" if y1 == "iron_bars" else "floor" if y1 == "air" else "wall"
+        if y0 == "air":
+            return "pit" if hole(b, a) else "key"
+        return "low" if y1 != "air" else TILE.get(y0, "floor")  # 낮은 벽은 위에서 보면 벽 윗면
+
     for i, b in enumerate(rows):
+        names.append([name(b, a) for a in cols])
         for j, a in enumerate(cols):
-            x, z = r.w(b, a)
-            X, Y = j * CELL, top + i * CELL
-            y0, y1 = sim.get(x, 0, z), sim.get(x, 1, z)
-            cell = f'<rect x="{X}" y="{Y}" width="{CELL}" height="{CELL}" fill="url(#%s)"/>'
-            if b in (0, r.L + 1) or abs(a) == r.hw + 1:  # 벽 줄
-                if y1 == "iron_bars":
-                    out.append(f'<rect x="{X}" y="{Y}" width="{CELL}" height="{CELL}" fill="#3b3d42"/>')
-                    out += [f'<rect x="{X + k}" y="{Y}" width="3" height="{CELL}" fill="#b8bec7"/>' for k in (3, 10, 17)]
-                elif y1 == "air":  # 입구
-                    out.append(cell % "t-floor")
-                else:
-                    out.append(cell % "t-wall")
-                continue
-            if y0 == "air":
-                out.append(cell % "t-pit" if hole(b, a) else keyhole(X, Y))
-                continue
-            out.append(cell % ("t-cry2" if y0 == "crying_obsidian" else TILE.get(y0, "t-floor")))
-            if y1 != "air":  # 낮은 벽
-                out.append(f'<rect x="{X + 1}" y="{Y + 1}" width="{CELL - 2}" height="{CELL - 2}" fill="url(#t-low)"/>')
-            if (x, z) == r.pad:
-                pad = (X, Y)
+            if r.w(b, a) == r.pad:
+                pad = (j * CELL, top + i * CELL)
+    out.append(f'<image href="{tiles_png(names)}" x="0" y="{top}" width="{w}" height="{h}" style="image-rendering:pixelated"/>')
     pit = [i for i, b in enumerate(rows) if all(hole(b, a) for a in range(-r.hw, r.hw + 1))]
     if pit:
         cy = top + (pit[0] + pit[-1] + 1) * CELL / 2
@@ -331,9 +342,8 @@ def room_sheet(sim, r, c):
     badge = (f'<div class="tip"><b style="color:{ccol}">{cname}</b><span>{"★" * r.stars}</span>'
              f'<small>구역 {r.zone} · {zone}</small></div>')
     think = "".join(f'<li><span class="num">{i}</span><div>{t}</div></li>' for i, t in enumerate(c["think"], 1))
-    glow = f'<rect x="3" y="3" width="{CELL - 6}" height="{CELL - 6}" fill="url(#glow)"/>'
-    legend = (f'{swatch("url(#t-gold)")}금 발판(나) {swatch("#141418", glow)}열쇠 구멍 '
-              f'{swatch("url(#t-cry2)")}다시 하기')
+    legend = f'{swatch("gold")}금 발판(나) {swatch("key")}열쇠 구멍 {swatch("cry")}다시 하기'
+
     return f"""
 <section class="sheet">
   {header("연구원 훈련소 활동지", r.label, r.title, badge)}
@@ -352,8 +362,8 @@ def room_sheet(sim, r, c):
 
 def pad_scene():
     """금 발판 위의 나(위에서 본 3×3)."""
-    t = [f'<rect x="{j * CELL}" y="{i * CELL}" width="{CELL}" height="{CELL}" fill="url(#{"t-gold" if (i, j) == (1, 1) else "t-floor"})"/>'
-         for i in range(3) for j in range(3)]
+    names = [["gold" if (i, j) == (1, 1) else "floor" for j in range(3)] for i in range(3)]
+    t = [f'<image href="{tiles_png(names)}" width="{3 * CELL}" height="{3 * CELL}" style="image-rendering:pixelated"/>']
     t.append(arrow_at(CELL * 1.5, CELL * 1.5, 2.5))
     t += [spark_at(CELL * 1.5 + dx, CELL * 1.5 + dy, 1.6, c)
           for (dx, dy, c) in ((-13, -12, "#3ee03e"), (14, -10, "#fff35a"), (-11, 14, "#fff35a"), (13, 13, "#3ee03e"))]
@@ -498,7 +508,7 @@ def main():
     assert sim.scores.get(("built", "fx")) == 1, "월드가 안 지어짐"
     content = rooms_content()
     sheets = [common_sheet()] + [room_sheet(sim, r, content[r.rid]) for r in out["path_rooms"] if r.rid in content]
-    css = CSS.replace("DIRT", bg_svg("dirt")).replace("GRASS", bg_svg("grass"))
+    css = CSS.replace("DIRT", bg_png("dirt")).replace("GRASS", bg_png("grass"))
     page = f"""<!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>훈련소 활동지 시안</title>
@@ -506,7 +516,7 @@ def main():
 <link rel="stylesheet" href="{GALMURI}">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&display=swap" rel="stylesheet">
-<style>{css}</style></head><body>{defs()}<main>{''.join(sheets)}</main></body></html>"""
+<style>{css}</style></head><body><main>{''.join(sheets)}</main></body></html>"""
     d = os.path.join("out", "worksheet")
     os.makedirs(d, exist_ok=True)
     path = os.path.join(d, "훈련소_활동지_시안.html")
