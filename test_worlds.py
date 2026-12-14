@@ -93,9 +93,10 @@ def in_range(v, spec):
 class Sim:
     def __init__(self, funcs):
         self.funcs = funcs
-        # tick.json 뿌리와 같은 차례: 본 틱, 가이드, 꾸미기
+        # tick.json 뿌리와 같은 차례: 본 틱, 가이드, 꾸미기, 발판 반짝이
         self.roots = ["sys/tick"] + [n for n in ("sys/guide_tick", "deco/bands") if n in funcs] + sorted(
-            (n for n in funcs if re.fullmatch(r"deco/z\d+", n)), key=lambda n: int(n[6:]))
+            (n for n in funcs if re.fullmatch(r"deco/z\d+", n)), key=lambda n: int(n[6:])) + [
+            n for n in ("hint/pads",) if n in funcs]
         self.blocks = {}
         self.scores = {}
         self.players = []
@@ -275,6 +276,10 @@ class Sim:
             for p in self.select(sel, ex):
                 self.log.append(("codebuilder", self.players.index(p), url))
             return
+        if head == "particle":
+            _, name, x, y, z = line.split()
+            self.log.append(("particle", 1, f"{name} {float(x)} {float(y)} {float(z)}"))
+            return
         if head in IGNORED:
             return
         raise ValueError("모르는 명령 " + line)
@@ -413,7 +418,7 @@ def solve(sim, room, ops=None):
     if hasattr(room, "islands"):
         apply_solution(sim, room, ops)
         for (x, z) in room.islands:
-            p = sim.add_player(x, 1, z)
+            p = sim.add_player(x, 1, z, tags=(f"fx_in_{room.key}",))  # 이미 방에 들어와 있던 아이
             sim.run(f"r/{room.key}/tick")
             sim.players.remove(p)
         return sim.cond(room.open_cond)
@@ -626,7 +631,7 @@ class WorldChecks:
                 self.assertIn("fx_pad", p["tags"])
                 # 아직 안 푼 방: 다시 하기 발판이 움직인다
                 rx, rz = r.reset_xz
-                q = sim.add_player(rx, 1, rz)
+                q = sim.add_player(rx, 1, rz, tags=(f"fx_in_{r.key}",))  # 이미 방에 들어와 있던 아이
                 sim.run(f"r/{r.key}/tick")
                 self.assertIn("fx_rs", q["tags"])
                 # 푼 방: 다시 하기 발판을 밟아도 문이 닫히지 않는다
@@ -669,8 +674,8 @@ def out_world_name(name):
 
 class TrainingWorld(WorldChecks, unittest.TestCase):
     NAME = "training"
-    VERSION = [0, 7, 0]
-    TICK_ROOTS = ["sys/tick", "sys/guide_tick", "deco/bands"] + [f"deco/z{k}" for k in range(1, 11)]
+    VERSION = [0, 7, 1]
+    TICK_ROOTS = ["sys/tick", "sys/guide_tick", "deco/bands"] + [f"deco/z{k}" for k in range(1, 11)] + ["hint/pads"]
 
     def room(self, rid):
         return next(r for r in self.rooms if r.rid == rid)
@@ -835,15 +840,108 @@ class TrainingWorld(WorldChecks, unittest.TestCase):
         self.assertEqual(sorted(n for n in self.funcs if n.startswith("jump/")),
                          sorted(f"jump/{i}" for i in range(1, 41)))
 
+    # 금 발판 안내 (v0.7.1)
+    def off_pad(self, sim, r):
+        """방 안 바닥 칸 중 금 발판이 아닌 곳(입구 쪽부터. 8번 방의 도착 줄 같은 곳을 피한다)."""
+        return min((c for c in r.interior if sim.get(c[0], 0, c[1]) == training.STYLE.floor), key=lambda c: r.local[c])
+
+    def bars(self, sim):
+        return [e[2] for e in sim.log if e[0] == "title" and e[1] and e[2].startswith("actionbar")]
+
+    def test_entry_moves_to_pad(self):
+        """안 푼 방에 처음 들어오면 금 발판으로 옮겨진다. 푼 방이나 두 번째부터는 그대로."""
+        sim = self.fresh()
+        for r in self.rooms:
+            x, z = r.w(1, 0)
+            p = sim.add_player(x, 1, z, tags=("fx_intro",))
+            sim.tick(1)
+            self.assertEqual(Sim.cell(p)[::2], r.pad, f"{r.rid}: 들어왔는데 금 발판으로 안 옮겨짐")
+            ox, oz = self.off_pad(sim, r)
+            p["pos"] = [ox + 0.5, 1.0, oz + 0.5]
+            sim.tick(2)
+            self.assertEqual(Sim.cell(p)[::2], (ox, oz), f"{r.rid}: 발판에서 내려와도 다시 끌려감")
+            sim.players.remove(p)
+        r = self.rooms[0]
+        sim = self.fresh()
+        sim.run(f"r/{r.key}/open")
+        x, z = r.w(1, 0)
+        p = sim.add_player(x, 1, z, tags=("fx_intro",))
+        sim.tick(1)
+        self.assertEqual(Sim.cell(p)[::2], (x, z), "푼 방인데 금 발판으로 옮겨짐")
+
+    def test_off_pad_hint_line(self):
+        """발판 위면 목표, 발판 밖이면 '금 발판에 서기' 안내. 걸어서 푸는 8번 방(3-2)과 푼 방에는 안내가 없다."""
+        hint = "actionbar " + training.PAD_HINT
+        for r in (self.rooms[0], self.rooms[17], self.rooms[-1], self.room("3-2")):
+            with self.subTest(room=r.rid):
+                sim = self.fresh()
+                p = sim.add_player(r.pad[0], 1, r.pad[1], tags=("fx_intro",))
+                sim.tick(41)
+                self.assertNotIn(hint, self.bars(sim), "발판 위인데 안내가 뜸")
+                ox, oz = self.off_pad(sim, r)
+                p["pos"] = [ox + 0.5, 1.0, oz + 0.5]
+                sim.log.clear()
+                sim.tick(41)
+                goal = f"actionbar §e{r.label} 목표§r {r.goal}"
+                if r.player_goal:
+                    self.assertEqual(set(self.bars(sim)), {goal}, "걸어서 푸는 방은 목표만")
+                else:
+                    self.assertEqual(set(self.bars(sim)), {hint}, "발판 밖인데 안내가 아님")
+                sim.scores[(r.key, "fx")] = 1
+                sim.log.clear()
+                sim.tick(41)
+                self.assertEqual(self.bars(sim), [], "푼 방인데 액션바가 뜸")
+
+    def test_pad_sparkle(self):
+        """발판 밖이면 0.5초마다 금 발판 위에 반짝이 세 개. 발판 위, 푼 방, 8번 방(3-2)은 없음."""
+        def sparks(sim):
+            return [e[2] for e in sim.log if e[0] == "particle"]
+        for r in self.rooms:
+            sim = self.fresh()
+            p = sim.add_player(r.pad[0], 1, r.pad[1], tags=("fx_intro",))
+            sim.tick(11)
+            self.assertEqual(sparks(sim), [], f"{r.rid}: 발판 위인데 반짝임")
+            ox, oz = self.off_pad(sim, r)
+            p["pos"] = [ox + 0.5, 1.0, oz + 0.5]
+            sim.tick(11)
+            want = [] if r.player_goal else [f"{training.SPARK} {r.pad[0] + 0.5} {y} {r.pad[1] + 0.5}"
+                                              for y in (1.3, 2.1, 2.9)]
+            self.assertEqual(sparks(sim), want, r.rid)
+            sim.scores[(r.key, "fx")] = 1
+            sim.log.clear()
+            sim.tick(11)
+            self.assertEqual(sparks(sim), [], f"{r.rid}: 푼 방인데 반짝임")
+
+    def test_pad_hints_isolated_from_world(self):
+        """반짝이 함수가 (모르는 반짝이 이름 때문에) 안 불러와져도 본 월드는 그대로여야 한다."""
+        hint = {n for n in self.funcs if n.startswith("hint/")}
+        self.assertEqual(hint, {"hint/pads", "hint/spark"})
+        for name, lines in self.funcs.items():
+            if name in hint:
+                continue
+            for line in lines:
+                self.assertNotIn("particle", line, name)
+                for ref in re.findall(r"function (\S+)", line):
+                    self.assertNotIn(ref, hint, f"{name}이(가) 반짝이 함수를 부름")
+        sim = Sim({n: l for n, l in self.funcs.items() if n not in hint})
+        sim.add_player(0, 1, 5)
+        sim.tick(101)
+        self.assertEqual(sim.scores.get(("built", "fx")), 1, "반짝이 없이 월드가 지어지지 않음")
+        r = self.rooms[0]
+        self.assertTrue(solve(sim, r))
+        sim.tick(1)
+        self.assertTrue(door_open(sim, r), "반짝이 없이 문이 안 열림")
+
     def test_hidden_path_trap(self):
         r = self.room("3-2")
         sim = self.fresh()
         unsafe = [c for c in r.field if c not in r.safe][0]
-        p = sim.add_player(unsafe[0], 1, unsafe[1])
+        inside = (f"fx_in_{r.key}",)  # 이미 방에 들어와 있던 아이(첫 입장 순간이동과 섞이지 않게)
+        p = sim.add_player(unsafe[0], 1, unsafe[1], tags=inside)
         for _ in range(31):
             sim.run(f"r/{r.key}/tick")
         self.assertEqual(Sim.cell(p)[::2], r.pad, "함정 칸에 오래 서 있어도 돌아가지 않음")
-        q = sim.add_player(r.safe[0][0], 1, r.safe[0][1])
+        q = sim.add_player(r.safe[0][0], 1, r.safe[0][1], tags=inside)
         for _ in range(40):
             sim.run(f"r/{r.key}/tick")
         self.assertEqual(Sim.cell(q)[::2], r.safe[0])

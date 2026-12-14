@@ -5,7 +5,7 @@ import engine as E
 import guides
 from engine import agent_room, grid_room, rel, tp_room, vec, world_xz
 
-VERSION = "0.7"
+VERSION = "0.7.1"
 WORLD_NAME = "코딩 탈출 작전 - 연구원 훈련소 v" + VERSION
 SPAWN = (0, 1, 5)
 SPAWN_YAW = 180
@@ -460,6 +460,8 @@ PASS_ROOM = 12  # 탈출 허가증: 네 개념 3단계까지(구역 3 끝)
 LICENSE_ROOM = 20  # 연구원 자격증: 네 개념 5단계까지(구역 5 끝)
 MARK = "sea_lantern"  # 광장 꾸미기를 마쳤다는 표시(바닥 아래 y=-2)
 CONTINUE_PAD = "diamond_block"  # 로비의 이어하기 발판
+PAD_HINT = "§6반짝이는 금 발판 위에 서서 코드를 실행해!"  # 안 푼 방에서 발판 밖에 있을 때 화면 아래 안내
+SPARK = "minecraft:villager_happy"  # 발판 위 반짝이(hint/*에만. Mojang bedrock-samples에서 이름 확인)
 
 # (이름, 벽, 방을 풀면 칠할 띠 색)
 ZONES = [
@@ -783,6 +785,23 @@ def add_deco(rooms, plazas):
         E.W.roots.append(f"deco/z{pz.k}")
 
 
+def add_pad_hints(rooms):
+    """반짝이 틱 뿌리: 안 푼 방에서 금 발판 밖에 있으면 0.5초마다 발판 위에 반짝이 기둥. 본 월드 함수는 hint/*를 부르지 않는다."""
+    root = E.fn("hint/pads")
+    root.add("scoreboard players add hint_t fx 1")
+    root.add("execute if score built fx matches 1 if score hint_t fx matches 10.. run function hint/spark")
+    spark = E.fn("hint/spark")
+    spark.add("scoreboard players set hint_t fx 0")
+    for r in rooms:
+        if r.player_goal:  # 걸어서 푸는 방은 발판에 설 필요가 없다
+            continue
+        px, pz = r.pad
+        for y in (1.3, 2.1, 2.9):
+            spark.add(f"execute if score {r.key} fx matches 0 if entity @a[{r.volume()},tag=!fx_pad] "
+                      f"run particle {SPARK} {px + 0.5} {y} {pz + 0.5}")
+    E.W.roots.append("hint/pads")
+
+
 def guide_path(r):
     return f"training/{r.key}"
 
@@ -825,6 +844,9 @@ def main():
     for r in rooms:  # 모든 방에 가이드(training/<방>.md)와 화면 아래 목표 한 줄
         r.guide = GUIDE_BASE + guide_path(r)
         r.goal = guides.ROOMS[r.rid]["goal"]
+        # 안 푼 방에 처음 들어오면 금 발판(코드를 실행할 자리)으로 옮긴다
+        px, pz = r.pad
+        r.enter_extra.append(f"execute if score {r.key} fx matches 0 run tp @s {E.tp_xyz(px, pz)} {E.YAW[r.facing]} 0")
         r.finish()
 
     build_lobby(E.fn("build/lobby"))
@@ -842,6 +864,7 @@ def main():
 
     add_continue(rooms, hall.cell(2, 0))
     add_deco(rooms, plazas)
+    add_pad_hints(rooms)
 
     areas = [("fx_lobby", -12, -12, 12, 12)]
     far = hall.end + 2
@@ -879,7 +902,7 @@ def main():
     checks = [(0, 0, 0, STYLE.key_glow), (hx2, 2, hz2, "gold_block")]
     cfg = dict(
         areas=areas, play=play, spawn=SPAWN, spawn_yaw=SPAWN_YAW, builds=["build/lobby", "build/plazas"],
-        setup_scores=setup_scores, setup_after=setup_after, npcs=npcs(), checks=checks,
+        setup_scores=setup_scores, setup_after=setup_after, npcs=npcs(), checks=checks, pad_hint=PAD_HINT,
         intro_title="§e연구원 훈련소", intro_subtitle="폭스 연구소 지상 1층",
         intro_lines=["§b[코디]§r " + NPC_TEXT["codi"],
                      "§7북쪽 무지개 길로 나가면 구역 1 '새싹 정원'이야. 방을 열 때마다 내가 들은 이상한 '신호 기록'을 "
