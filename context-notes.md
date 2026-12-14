@@ -118,3 +118,5 @@
 - 반짝이 ID는 Mojang bedrock-samples resource_pack/particles/villager_happy.json에서 확인. 에듀에서 안 되면 hint/* 함수만 빠지게 따로 틱 뿌리.
 - 8번 방(3-2)은 플레이어가 걸어서 푸는 방이라 안내·반짝이 없음(목표 줄은 예전처럼).
 - 바닥 화살표는 방마다 모양이 달라 빼기로 함. 가이드는 이미 마지막 단계에 '금 발판 위에서 실행'이 있어 그대로.
+- 활동지 시안: worksheet.py(python3 worksheet.py → out/worksheet/). 지도는 Sim으로 setup을 돌린 실제 블록에서 그림(북쪽=문이 위).
+  정답 숫자는 빈칸, 블록 이름은 가이드와 같은 한국어 화면 이름. PDF는 Playwright로 찍음(프로젝트 파일 활동지/). 40개 방은 사용자 확인 뒤.
