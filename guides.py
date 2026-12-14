@@ -143,9 +143,9 @@ ROOMS = {
     # ------------------------------------------------ 트랙 3 조건 탐정단
     "3-1": dict(goal="수수께끼 답을 '암호 숫자'로 입력하기", cmd="암호", param=True, say="암호 3", steps=[
         ("숫자 받기", "채팅에 **암호 3**처럼 치면 ``||variables:num1||``에 3이 들어가.", None),
-        ("만약 / 아니면", "``||logic:만약||`` num1이 정답과 같으면 열쇠 구멍 (~0, ~-1, ~2)에 블록 놓기,\n"
+        ("만약 / 아니면", "``||logic:만약||`` num1이 정답과 같으면 열쇠 구멍 (~0, ~-1, ~-2)에 블록 놓기,\n"
          "``||logic:아니면||`` '틀렸어!' 말하기.\n전구 힌트의 숫자 3은 **예시**야. 수수께끼를 풀어서 바꿔.",
-         "if (num1 == 3) {\n    blocks.place(REDSTONE_BLOCK, pos(0, -1, 2))\n} else {\n    player.say(\"틀렸어!\")\n}")],
+         "if (num1 == 3) {\n    blocks.place(REDSTONE_BLOCK, pos(0, -1, -2))\n} else {\n    player.say(\"틀렸어!\")\n}")],
         avoid=["num1 == 8"], success="**암호** 뒤의 3 자리에 수수께끼 답을 넣어 쳐. 맞으면 문이 열리고, 틀리면 '틀렸어!'가 나와."),
     "3-2": dict(goal="'안전!' 칸만 밟고 에메랄드 줄까지 가기", cmd=None, steps=[
         ("걸을 때마다", "``||player:플레이어가 걸을 때||`` 블록 안의 코드는 내가 걸을 때마다 실행돼.", None),
@@ -174,36 +174,36 @@ ROOMS = {
          "    }\n}\nagent.place(DOWN)")],
         avoid=["index < 6", "RED_WOOL", "BLUE_WOOL"]),
     "3-5": dict(goal="다이아몬드가 숨은 칸에만 레드스톤 놓기", cmd="판별", steps=[
-        ("한 칸 가서 살피기", "``||player:플레이어 순간이동||`` (~0, ~0, ~2)로 한 칸 앞 타일로 가.\n"
+        ("한 칸 가서 살피기", "``||player:플레이어 순간이동||`` (~0, ~0, ~-2)로 한 칸 앞 타일로 가.\n"
          "``||logic:만약||`` 발밑 두 칸 아래가 그 블록이면 (~0, ~-1, ~0)에 레드스톤 블록!", None),
         ("반복으로 6칸", "그걸 타일 수만큼 ``||loops:반복||``해. 가짜에 놓으면 처음부터!\n"
          "전구 힌트의 횟수와 **금 블록**은 예시야.",
-         "for (let index = 0; index < 2; index++) {\n    player.teleport(pos(0, 0, 2))\n"
+         "for (let index = 0; index < 2; index++) {\n    player.teleport(pos(0, 0, -2))\n"
          "    if (blocks.testForBlock(GOLD_BLOCK, pos(0, -2, 0))) {\n"
          "        blocks.place(REDSTONE_BLOCK, pos(0, -1, 0))\n    }\n}")],
         avoid=["index < 6", "DIAMOND_BLOCK"]),
     "3-6": dict(goal="다이아는 레드스톤, 금은 청금석, 나머지는 그대로", cmd="신호", steps=[
         ("아니면 만약", "``||logic:만약||`` 블록의 ➕를 누르면 ``||logic:아니면 만약||``이 생겨.\n"
          "다이아몬드면 레드스톤 블록, 아니면 만약 금이면 청금석 블록을 (~0, ~-1, ~0)에 놓아.", None),
-        ("반복으로 5칸", "한 칸씩 (~0, ~0, ~2)로 순간이동하면서 살펴.\n"
+        ("반복으로 5칸", "한 칸씩 (~0, ~0, ~-2)로 순간이동하면서 살펴.\n"
          "전구 힌트의 횟수와 블록은 **예시**야.",
-         "for (let index = 0; index < 2; index++) {\n    player.teleport(pos(0, 0, 2))\n"
+         "for (let index = 0; index < 2; index++) {\n    player.teleport(pos(0, 0, -2))\n"
          "    if (blocks.testForBlock(DIAMOND_BLOCK, pos(0, -2, 0))) {\n"
          "        blocks.place(REDSTONE_BLOCK, pos(0, -1, 0))\n"
          "    } else if (blocks.testForBlock(IRON_BLOCK, pos(0, -2, 0))) {\n"
          "        blocks.place(GLOWSTONE, pos(0, -1, 0))\n    }\n}")],
         avoid=["index < 5", "LAPIS_LAZULI_BLOCK", "GOLD_BLOCK"]),
     "3-7": dict(goal="'온도 35', '온도 12' 순서로 두 구멍 채우기", cmd="온도", param=True, say="온도 35", steps=[
-        ("크다·작다 비교", "``||logic:만약||`` num1이 30**보다 크면** 뜨거운 구멍 (~2, ~-1, ~2)에,\n"
-         "``||logic:아니면||`` 차가운 구멍 (~-2, ~-1, ~2)에 블록을 놓아.\n전구 힌트의 숫자 10은 **예시**야.",
-         "if (num1 > 10) {\n    blocks.place(REDSTONE_BLOCK, pos(2, -1, 2))\n} else {\n"
-         "    blocks.place(REDSTONE_BLOCK, pos(-2, -1, 2))\n}")],
+        ("크다·작다 비교", "``||logic:만약||`` num1이 30**보다 크면** 뜨거운 구멍 (~2, ~-1, ~-2)에,\n"
+         "``||logic:아니면||`` 차가운 구멍 (~-2, ~-1, ~-2)에 블록을 놓아.\n전구 힌트의 숫자 10은 **예시**야.",
+         "if (num1 > 10) {\n    blocks.place(REDSTONE_BLOCK, pos(2, -1, -2))\n} else {\n"
+         "    blocks.place(REDSTONE_BLOCK, pos(-2, -1, -2))\n}")],
         avoid=["num1 > 30"], success="'온도 35'를 치고, 이어서 '온도 12'를 쳐. 두 구멍이 순서대로 차면 문이 열려!"),
     "3-8": dict(goal="다이아 그리고 금, 두 조건 맞는 칸에만 놓기", cmd="판별", steps=[
         ("두 조건 그리고", "``||logic:그리고||`` 블록에 조건 두 개를 끼워. 둘 다 맞아야 참이야.\n"
          "(~0, ~-2, ~0)이 다이아몬드 **그리고** (~0, ~-3, ~0)이 금이면 레드스톤 블록!", None),
-        ("반복으로 5칸", "(~0, ~0, ~2)씩 순간이동하며 살펴.\n전구 힌트의 횟수와 블록은 **예시**야.",
-         "for (let index = 0; index < 2; index++) {\n    player.teleport(pos(0, 0, 2))\n"
+        ("반복으로 5칸", "(~0, ~0, ~-2)씩 순간이동하며 살펴.\n전구 힌트의 횟수와 블록은 **예시**야.",
+         "for (let index = 0; index < 2; index++) {\n    player.teleport(pos(0, 0, -2))\n"
          "    if (blocks.testForBlock(DIAMOND_BLOCK, pos(0, -2, 0)) && blocks.testForBlock(IRON_BLOCK, pos(0, -3, 0))) {\n"
          "        blocks.place(REDSTONE_BLOCK, pos(0, -1, 0))\n    }\n}")],
         avoid=["index < 5", "GOLD_BLOCK"]),
@@ -219,11 +219,11 @@ ROOMS = {
         avoid=["index < 13"]),
     "3-10": dict(goal="두 줄 10칸 중 다이아 칸에만 레드스톤 놓기", cmd="판별", steps=[
         ("검사 한 번", "한 칸을 살피는 코드: ``||logic:만약||`` (~0, ~-2, ~0)이 다이아몬드면 (~0, ~-1, ~0)에 레드스톤 블록.", None),
-        ("두 줄 돌기", "첫 줄은 (~0, ~0, ~2)씩 가며 검사, 줄 끝에서 (~-2, ~0, ~0)으로 옮겨 검사,\n"
-         "둘째 줄은 (~0, ~0, ~-2)씩 돌아오며 검사. 반복 블록 두 개가 필요해.\n전구 힌트의 횟수는 **예시**야.",
-         "for (let index = 0; index < 2; index++) {\n    player.teleport(pos(0, 0, 2))\n"
+        ("두 줄 돌기", "첫 줄은 (~0, ~0, ~-2)씩 가며 검사, 줄 끝에서 (~2, ~0, ~0)으로 옮겨 검사,\n"
+         "둘째 줄은 (~0, ~0, ~2)씩 돌아오며 검사. 반복 블록 두 개가 필요해.\n전구 힌트의 횟수는 **예시**야.",
+         "for (let index = 0; index < 2; index++) {\n    player.teleport(pos(0, 0, -2))\n"
          "    if (blocks.testForBlock(DIAMOND_BLOCK, pos(0, -2, 0))) {\n"
-         "        blocks.place(REDSTONE_BLOCK, pos(0, -1, 0))\n    }\n}\nplayer.teleport(pos(-2, 0, 0))")],
+         "        blocks.place(REDSTONE_BLOCK, pos(0, -1, 0))\n    }\n}\nplayer.teleport(pos(2, 0, 0))")],
         avoid=["index < 5", "index < 4"]),
 
     # ------------------------------------------------ 트랙 4 반복 건축단
@@ -235,10 +235,10 @@ ROOMS = {
          "{prep}\n" + TP + "\nfor (let index = 0; index < 3; index++) {\n    agent.move(FORWARD, 1)\n    agent.place(DOWN)\n}")],
         avoid=["index < 12"]),
     "4-3": dict(goal="검은 복도 10칸에 발광석 놓기", cmd="불", steps=[
-        ("한 칸 가고 하나 놓기", "에이전트 없이! ``||player:플레이어 순간이동||`` (~-1, ~0, ~0)으로 한 칸 가고,\n"
+        ("한 칸 가고 하나 놓기", "에이전트 없이! ``||player:플레이어 순간이동||`` (~0, ~0, ~-1)로 한 칸 가고,\n"
          "``||blocks:블록 놓기||`` 발광석을 발밑 (~0, ~-1, ~0)에.", None),
         ("반복", "그걸 복도 칸 수만큼 ``||loops:반복||``!\n" + EXAMPLE,
-         "for (let index = 0; index < 2; index++) {\n    player.teleport(pos(-1, 0, 0))\n"
+         "for (let index = 0; index < 2; index++) {\n    player.teleport(pos(0, 0, -1))\n"
          "    blocks.place(GLOWSTONE, pos(0, -1, 0))\n}")],
         avoid=["index < 10"]),
     "4-4": dict(goal="4×4 둘레 12칸 채우기 (반복 안의 반복)", cmd="울타리", prep="oak", steps=[
@@ -272,16 +272,16 @@ ROOMS = {
          "    agent.move(FORWARD, 1)\n    agent.move(DOWN, 2)\n}")],
         avoid=["index < 3", "index2 < 3", "agent.move(DOWN, 3)"]),
     "4-8": dict(goal="검은 칸 9개에 발광석 격자 무늬", cmd="무늬", steps=[
-        ("한 줄", "(~-2, ~0, ~0)로 순간이동하고 발밑 (~0, ~-1, ~0)에 발광석. 이걸 반복하면 한 줄.", None),
-        ("다음 줄로", "줄이 끝나면 (~6, ~0, ~-2)로 다음 줄 처음으로! 그 전체를 반복해.\n" + EXAMPLE,
+        ("한 줄", "(~0, ~0, ~-2)로 순간이동하고 발밑 (~0, ~-1, ~0)에 발광석. 이걸 반복하면 한 줄.", None),
+        ("다음 줄로", "줄이 끝나면 (~2, ~0, ~6)으로 다음 줄 처음으로! 그 전체를 반복해.\n" + EXAMPLE,
          "for (let index = 0; index < 2; index++) {\n    for (let index2 = 0; index2 < 2; index2++) {\n"
-         "        player.teleport(pos(-2, 0, 0))\n        blocks.place(GLOWSTONE, pos(0, -1, 0))\n    }\n"
-         "    player.teleport(pos(6, 0, -2))\n}")],
+         "        player.teleport(pos(0, 0, -2))\n        blocks.place(GLOWSTONE, pos(0, -1, 0))\n    }\n"
+         "    player.teleport(pos(2, 0, 6))\n}")],
         avoid=["index < 3", "index2 < 3"]),
     "4-9": dict(goal="6×6 둘레 20칸 (블록 5개 이하 도전)", cmd="울타리", prep="oak", steps=[
         ("에이전트 준비", "슬롯 1에 참나무 판자, 에이전트를 내 자리로! 첫 칸은 금 발판 한 칸 앞.",
          "{prep}\n" + TP + "\nagent.move(FORWARD, 1)"),
-        ("4-4 코드 다시 쓰기", "4-4 울타리 코드와 모양이 같아. 숫자 하나만 바꾸면 될까?\n" + EXAMPLE,
+        ("15번 방 코드 다시 쓰기", "15번 방 울타리 코드와 모양이 같아. 숫자 하나만 바꾸면 될까?\n" + EXAMPLE,
          "{prep}\n" + TP + "\nagent.move(FORWARD, 1)\nfor (let index = 0; index < 2; index++) {\n"
          "    for (let index2 = 0; index2 < 2; index2++) {\n        agent.place(DOWN)\n        agent.move(FORWARD, 1)\n"
          "    }\n    agent.turn(TurnDirection.Right)\n}")],
@@ -324,13 +324,13 @@ def code_block(kind, code):
     return f"```{kind}\n{code}\n```"
 
 
-def render(rid, title, stars, track_name, mission):
+def render(rid, label, title, stars, concept, mission):
     room = ROOMS[rid]
     prep = PREP.get(room.get("prep"), "")
     sub = lambda s: s.replace("{prep}", prep) if s else s
-    out = [f"# {rid} {title}", "",
+    out = [f"# {label} {title}", "",
            code_block("template", event_wrap(room, sub(room.get("template", "")))), "",
-           "## 미션 @showdialog", "", f"**{track_name} · {title}** {'★' * stars}"]
+           "## 미션 @showdialog", "", f"**{label} · {concept} · {title}** {'★' * stars}"]
     for s in mission.replace("! ", "!\n").replace(". ", ".\n").replace("? ", "?\n").split("\n"):
         if s.strip():  # 한 문장씩 한 문단으로(대화창에서 읽기 쉽게)
             out += ["", s.strip() + ("" if s.strip().endswith(("!", "?", ".", "'")) else ".")]
@@ -353,18 +353,18 @@ def render(rid, title, stars, track_name, mission):
     return "\n".join(out)
 
 
-def write_all(rooms_by_track, tracks):
-    """가이드 마크다운과 pxt.json files 목록을 쓴다. 돌려주는 값: {rid: 저장소 경로(.md 뺌)}."""
+def write_all(rooms, tracks):
+    """가이드 마크다운과 pxt.json files 목록을 쓴다(한 길 순서). 돌려주는 값: {rid: 저장소 경로(.md 뺌)}."""
     paths = {}
-    for t, rooms in rooms_by_track.items():
-        for r in rooms:
-            path = f"training/{r.key}"
-            paths[r.rid] = path
-            if r.rid in HANDWRITTEN:
-                continue
-            md = render(r.rid, r.title, r.stars, tracks[t]["name"], r.mission)
-            with open(os.path.join(REPO, path + ".md"), "w", encoding="utf-8") as fp:
-                fp.write(md)
+    for r in rooms:
+        path = f"training/{r.key}"
+        paths[r.rid] = path
+        if r.rid in HANDWRITTEN:
+            continue
+        md = render(r.rid, r.label, r.title, r.stars, tracks[r.concept]["short"], r.mission)
+        with open(os.path.join(REPO, path + ".md"), "w", encoding="utf-8") as fp:
+            fp.write(md)
+    write_readme(rooms, tracks)
     pxt_path = os.path.join(REPO, "pxt.json")
     with open(pxt_path, encoding="utf-8") as fp:
         pxt = json.load(fp)
@@ -375,8 +375,50 @@ def write_all(rooms_by_track, tracks):
     return paths
 
 
+README = """# 코딩 탈출 작전 코드 빌더 가이드
+
+폭스 AI 연구소 Minecraft Education 수업 '코딩 탈출 작전'에서 쓰는 MakeCode 튜토리얼 모음입니다.
+월드 안에서 방에 들어가면 코드 빌더(C 키)에 그 방 가이드가 열립니다.
+
+## 가이드 목록 (연구원 훈련소, 한 길 40개 방)
+
+훈련소는 로비에서 북쪽으로 이어진 한 길입니다. 4개 방씩 10개 구역이고, 구역마다 좌표 → 에이전트 → 반복 → 조건 방이 하나씩 있습니다.
+시작 안내 '연구원 수첩'은 training/start.md(C 키 기본 화면)입니다.
+
+| 방 | 구역 | 개념 | 이름 | 파일 |
+|---|---|---|---|---|
+{rows}
+
+파일 이름은 처음 만들 때의 개념별 번호입니다(개념 번호 1 좌표, 2 에이전트, 3 조건, 4 반복 + 단계). 예: r210.md = 에이전트 10단계.
+start, r11, r21, r41은 손으로 썼고, 나머지는 월드 생성기(guides.py)가 월드의 미션 글로 만듭니다. 이 README도 생성기가 씁니다.
+각 가이드 첫 화면이 그 방 미션이고, 힌트 코드의 숫자는 예시입니다(정답을 그대로 보여 주지 않음).
+
+## 주소
+
+```
+https://minecraft.makecode.com/#tutorial:https://github.com/sungJJoo/minecraft-ai-education/training/r11
+```
+
+끝의 `training/r11`을 다른 파일 이름(.md 빼고)으로 바꾸면 그 가이드가 열립니다.
+웹 브라우저에서 위 주소를 열어 미리 볼 수 있습니다.
+
+## 고칠 때
+
+- 힌트 코드에는 예시 숫자만 넣고, 정답 숫자를 그대로 쓰지 않습니다.
+- 방은 모두 북쪽(-z)을 봅니다. 순간이동 예시의 '앞으로'는 (~0, ~0, ~-n)입니다.
+- 새 파일을 만들면 `pxt.json`의 `files` 목록에 꼭 추가합니다.
+- 고친 내용이 MakeCode에 늦게 보일 수 있습니다(캐시). 새 시크릿 창에서 확인합니다.
+"""
+
+
+def write_readme(rooms, tracks):
+    rows = "\n".join(f"| {r.n} | {r.zone} | {tracks[r.concept]['short']} | {r.title} | training/{r.key}.md |" for r in rooms)
+    with open(os.path.join(REPO, "README.md"), "w", encoding="utf-8") as fp:
+        fp.write(README.replace("{rows}", rows))
+
+
 if __name__ == "__main__":
     import training
     o = training.main()
-    paths = write_all(o["rooms_by_track"], training.TRACKS)
+    paths = write_all(o["path_rooms"], training.TRACKS)
     print(f"가이드 {len(paths)}개 (손으로 쓴 것 {len(HANDWRITTEN)}개 포함)")

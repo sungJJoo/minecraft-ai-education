@@ -60,6 +60,8 @@ class Build:
         self.name, self.tracks, self.style = name, tracks, style
         self.funcs = {}
         self.rooms = []
+        self.palette = {}  # 지금 짓는 방의 색(벽 wall, 띠 band). 비어 있으면 Style 벽과 트랙 색
+        self.roots = []  # tick.json에 더 올릴 틱 함수(꾸미기처럼 실패해도 본 월드와 상관없는 것)
 
 
 W = None
@@ -244,6 +246,10 @@ class Room:
     def __init__(self, rid, track, start, length, half, title, mission, answer, stars=1):
         self.rid, self.track, self.s, self.L, self.hw = rid, track, start, length, half
         self.key = "r" + rid.replace("-", "").lower()
+        self.label = rid  # 아이에게 보이는 방 이름(훈련소는 'n번 방')
+        self.subtitle = title  # 방에 들어갈 때 큰 제목 아래 글
+        self.wall = W.palette.get("wall", W.style.wall)
+        self.band = W.palette.get("band", W.tracks[track]["color"])
         self.title, self.mission, self.answer, self.stars = title, mission, answer, stars
         self.build = fn(f"r/{self.key}/build")
         self.state = fn(f"r/{self.key}/state")
@@ -287,15 +293,15 @@ class Room:
         """바닥, 벽, 천장, 입구, 다시 하기 발판, 다음 복도, 출구 문."""
         s = W.style
         f, hw, L = self.build, self.hw, self.L
-        color = W.tracks[self.track]["color"]
+        color = self.band
         f.comment(f"방 {self.rid} 바닥과 벽")
         self.fill_local(f, 0, -(hw + 1), L + 1, hw + 1, 0, 0, s.base)
         self.fill_local(f, 1, -hw, L, hw, 0, 0, s.floor)
         for side in (-(hw + 1), hw + 1):
-            self.fill_local(f, 0, side, L + 1, side, 1, TOP, s.wall)
+            self.fill_local(f, 0, side, L + 1, side, 1, TOP, self.wall)
             self.fill_local(f, 0, side, L + 1, side, TOP, TOP, color)
         for b in (0, L + 1):
-            self.fill_local(f, b, -(hw + 1), b, hw + 1, 1, TOP, s.wall)
+            self.fill_local(f, b, -(hw + 1), b, hw + 1, 1, TOP, self.wall)
             self.fill_local(f, b, -(hw + 1), b, hw + 1, TOP, TOP, color)
         x1, z1 = self.w(0, -(hw + 1))
         x2, z2 = self.w(L + 1, hw + 1)
@@ -307,7 +313,7 @@ class Room:
         self.fill_local(f, L + 2, -2, L + 3, 2, 0, 0, s.base)
         self.fill_local(f, L + 2, -1, L + 3, 1, 0, 0, s.floor)
         for side in (-2, 2):
-            self.fill_local(f, L + 2, side, L + 3, side, 1, TOP, s.wall)
+            self.fill_local(f, L + 2, side, L + 3, side, 1, TOP, self.wall)
         x1, z1 = self.w(L + 2, -2)
         x2, z2 = self.w(L + 3, 2)
         ceiling(f, x1, z1, x2, z2)
@@ -364,13 +370,13 @@ class Room:
         yaw = YAW[self.facing]
         px, pz = self.pad
         enter, reset, opn, mission = (fn(f"r/{k}/{n}") for n in ("enter", "reset", "open", "mission"))
-        mission.tellraw("@s", f"§6[{self.rid} {self.title}]§r " + self.mission)
+        mission.tellraw("@s", f"§6[{self.label} {self.title}]§r " + self.mission)
 
-        enter.add(f"title @s title §e{self.rid} {'★' * self.stars}")
-        enter.add(f"title @s subtitle {self.title}")
+        enter.add(f"title @s title §e{self.label} {'★' * self.stars}")
+        enter.add(f"title @s subtitle {self.subtitle}")
         if self.guide:
             # 미션 글은 코드 빌더 가이드 첫 화면에 있다. 채팅은 한 줄만(강사가 sys/chat_on 하면 미션 전체도)
-            enter.tellraw("@s", f"§6[{self.rid} {self.title}]§r 미션은 코드 빌더 가이드에 있어. 닫았으면 C 키!")
+            enter.tellraw("@s", f"§6[{self.label} {self.title}]§r 미션은 코드 빌더 가이드에 있어. 닫았으면 C 키!")
             enter.add(f"execute if score chatmission fx matches 1 run function r/{k}/mission")
         else:
             enter.add(f"function r/{k}/mission")
@@ -381,7 +387,7 @@ class Room:
         reset.add("tag @s add fx_rs")
         reset.add(f"function r/{k}/state")
         reset.add(f"scoreboard players set {k} fx 0")
-        reset.tellraw(f"@a[{vol}]", f"§7방 {self.rid}을(를) 처음 상태로 되돌렸어.")
+        reset.tellraw(f"@a[{vol}]", f"§7{self.label}을(를) 처음 상태로 되돌렸어.")
         if self.guide:
             reset.add(f"execute if score chatmission fx matches 1 run function r/{k}/mission")
         else:
@@ -649,7 +655,7 @@ def build_system(cfg):
         for r in rooms:
             if r.goal:
                 goals.add(f"execute if score {r.key} fx matches 0 run title @a[{r.volume()}] actionbar "
-                          f"§e{r.rid} 목표§r {r.goal}")
+                          f"§e{r.label} 목표§r {r.goal}")
     if any(r.guide for r in rooms):
         # 인터넷이 막혀 가이드가 안 열리는 날: 강사가 켜면 방에 들어갈 때 미션 전체를 채팅에도 보여 준다
         on, off = fn("sys/chat_on"), fn("sys/chat_off")
@@ -701,7 +707,7 @@ def build_system(cfg):
     for r in rooms:
         checks.append((r.pad[0], 0, r.pad[1], s.pad))
         cx, cz = r.w(r.L + 1, r.hw + 1)
-        checks.append((cx, TOP, cz, W.tracks[r.track]["color"]))
+        checks.append((cx, TOP, cz, r.band))
         checks.append((cx, CEIL, cz, s.ceil))
     for (x, y, z, blk) in checks:
         verify.add(f"execute unless block {x} {y} {z} {blk} run scoreboard players set ok fx 0")
@@ -851,7 +857,7 @@ def write_world(cfg):
     }
     with open(os.path.join(bp, "manifest.json"), "w", encoding="utf-8") as fp:
         json.dump(manifest, fp, ensure_ascii=False, indent=2)
-    roots = ["sys/tick"] + (["sys/guide_tick"] if "sys/guide_tick" in W.funcs else [])
+    roots = ["sys/tick"] + (["sys/guide_tick"] if "sys/guide_tick" in W.funcs else []) + list(W.roots)
     with open(os.path.join(bp, "functions", "tick.json"), "w", encoding="utf-8") as fp:
         json.dump({"values": roots}, fp)
     for path, f in W.funcs.items():
