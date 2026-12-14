@@ -653,9 +653,15 @@ def build_system(cfg):
         goals = fn("sys/goals")
         goals.add("scoreboard players set goal_t fx 0")
         for r in rooms:
-            if r.goal:
-                goals.add(f"execute if score {r.key} fx matches 0 run title @a[{r.volume()}] actionbar "
-                          f"§e{r.label} 목표§r {r.goal}")
+            if not r.goal:
+                continue
+            run, goal = f"execute if score {r.key} fx matches 0 run title", f"§e{r.label} 목표§r {r.goal}"
+            if cfg.get("pad_hint") and not r.player_goal:
+                # 금 발판 위면 목표, 발판 밖이면 '발판에 서기' 안내(fx_pad는 이 함수보다 먼저 방 틱이 붙인다)
+                goals.add(f"{run} @a[{r.volume()},tag=fx_pad] actionbar {goal}")
+                goals.add(f"{run} @a[{r.volume()},tag=!fx_pad] actionbar {cfg['pad_hint']}")
+            else:
+                goals.add(f"{run} @a[{r.volume()}] actionbar {goal}")
     if any(r.guide for r in rooms):
         # 인터넷이 막혀 가이드가 안 열리는 날: 강사가 켜면 방에 들어갈 때 미션 전체를 채팅에도 보여 준다
         on, off = fn("sys/chat_on"), fn("sys/chat_off")
