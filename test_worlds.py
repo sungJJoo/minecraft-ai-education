@@ -36,7 +36,7 @@ DECO_BLOCKS = {
 IGNORED = {"playsound", "gamerule", "time", "weather", "setworldspawn", "kill", "summon", "dialogue", "tickingarea"}
 
 _BUILT = {}
-GUIDE_REPO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "minecraft-ai-education")
+GUIDE_REPO = guides.REPO
 
 
 def use(name):
