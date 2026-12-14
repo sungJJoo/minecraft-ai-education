@@ -55,6 +55,17 @@
 start, r11, r21, r41은 손으로 썼고, 나머지는 월드 생성기(guides.py)가 월드의 미션 글로 만듭니다. 이 README도 생성기가 씁니다.
 각 가이드 첫 화면이 그 방 미션이고, 힌트 코드의 숫자는 예시입니다(정답을 그대로 보여 주지 않음).
 
+## 폴더
+
+| 폴더 | 내용 |
+|---|---|
+| training/ | 코드 빌더 가이드(이 README의 목록) |
+| world/ | 월드 생성기 소스와 검사. `cd world && python3 training.py`(훈련소), `python3 final.py`(최종 탈출), `python3 guides.py`(가이드와 이 README 다시 쓰기), `python3 test_worlds.py`(검사), `python3 worksheet.py`(활동지) |
+| worlds/ | 지금 쓰는 월드 파일(.mcworld)과 명령어팩(.mcpack) |
+| worksheet/ | 인쇄용 활동지 시안(HTML, A4 PDF) |
+
+world/의 소스에는 방마다 정답이 들어 있습니다.
+
 ## 주소
 
 ```
