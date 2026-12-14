@@ -3,7 +3,9 @@ import json
 import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = os.path.join(HERE, "..", "minecraft-ai-education")
+# 이 폴더(world/)가 가이드 저장소 안에 있으면 그 위가 저장소, 아니면 옆의 minecraft-ai-education 폴더
+REPO = (os.path.join(HERE, "..") if os.path.exists(os.path.join(HERE, "..", "pxt.json"))
+        else os.path.join(HERE, "..", "minecraft-ai-education"))
 HANDWRITTEN = {"1-1", "2-1", "4-1"}  # 손으로 쓴 시범 가이드(training/r11.md 등)는 덮어쓰지 않는다
 
 PREP = {  # 에이전트 준비 블록: 슬롯 1에 재료, 내 자리로 부르기
@@ -392,6 +394,17 @@ README = """# 코딩 탈출 작전 코드 빌더 가이드
 파일 이름은 처음 만들 때의 개념별 번호입니다(개념 번호 1 좌표, 2 에이전트, 3 조건, 4 반복 + 단계). 예: r210.md = 에이전트 10단계.
 start, r11, r21, r41은 손으로 썼고, 나머지는 월드 생성기(guides.py)가 월드의 미션 글로 만듭니다. 이 README도 생성기가 씁니다.
 각 가이드 첫 화면이 그 방 미션이고, 힌트 코드의 숫자는 예시입니다(정답을 그대로 보여 주지 않음).
+
+## 폴더
+
+| 폴더 | 내용 |
+|---|---|
+| training/ | 코드 빌더 가이드(이 README의 목록) |
+| world/ | 월드 생성기 소스와 검사. `cd world && python3 training.py`(훈련소), `python3 final.py`(최종 탈출), `python3 test_worlds.py`(검사, 가이드도 다시 씀), `python3 worksheet.py`(활동지) |
+| worlds/ | 지금 쓰는 월드 파일(.mcworld)과 명령어팩(.mcpack) |
+| worksheet/ | 인쇄용 활동지 시안(HTML, A4 PDF) |
+
+world/의 소스에는 방마다 정답이 들어 있습니다.
 
 ## 주소
 
