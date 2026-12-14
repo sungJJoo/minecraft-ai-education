@@ -21,6 +21,17 @@ KNOWN_BLOCKS = {
     "oak_planks", "lapis_block", "diamond_block", "iron_block", "deny", "allow",
     "yellow_wool", "lime_wool", "purple_wool", "orange_wool", "light_blue_wool", "pink_wool", "white_wool",
     "light_gray_wool", "red_wool", "blue_wool", "black_wool",
+    # 색 콘크리트(훈련소 v0.7 구역 벽·띠). 흰색·연회색·검정과 같은 때 이름이 정해진 블록
+    "lime_concrete", "light_blue_concrete", "pink_concrete", "yellow_concrete", "purple_concrete", "orange_concrete",
+    "red_concrete", "blue_concrete", "cyan_concrete", "green_concrete", "magenta_concrete", "brown_concrete",
+}
+# 꾸미기(deco/*)에만 쓰는 블록. Mojang bedrock-samples 블록 목록에 있고, 최근 이름이 바뀐 꽃·잎·풀은 뺐다
+DECO_BLOCKS = {
+    "moss_block", "azalea", "flowering_azalea", "pink_petals", "cherry_leaves", "prismarine", "blue_stained_glass",
+    "light_blue_stained_glass", "cyan_stained_glass", "pink_glazed_terracotta", "red_glazed_terracotta", "quartz_block",
+    "cake", "hay_block", "honeycomb_block", "ochre_froglight", "amethyst_block", "amethyst_cluster",
+    "pearlescent_froglight", "sandstone", "orange_glazed_terracotta", "snow", "packed_ice", "blue_ice", "lantern",
+    "brown_mushroom_block", "red_mushroom_block", "shroomlight", "end_rod",
 }
 IGNORED = {"playsound", "gamerule", "time", "weather", "setworldspawn", "kill", "summon", "dialogue", "tickingarea"}
 
@@ -82,6 +93,9 @@ def in_range(v, spec):
 class Sim:
     def __init__(self, funcs):
         self.funcs = funcs
+        # tick.json 뿌리와 같은 차례: 본 틱, 가이드, 꾸미기
+        self.roots = ["sys/tick"] + [n for n in ("sys/guide_tick", "deco/bands") if n in funcs] + sorted(
+            (n for n in funcs if re.fullmatch(r"deco/z\d+", n)), key=lambda n: int(n[6:]))
         self.blocks = {}
         self.scores = {}
         self.players = []
@@ -182,9 +196,8 @@ class Sim:
 
     def tick(self, n=1):
         for _ in range(n):
-            self.run("sys/tick")
-            if "sys/guide_tick" in self.funcs:
-                self.run("sys/guide_tick")
+            for root in self.roots:
+                self.run(root)
 
     def cmd(self, line, ex, pos, depth):
         line = line.strip()
@@ -199,10 +212,12 @@ class Sim:
             t = line.split()
             x1, y1, z1 = self.xyz(t[1:4], pos)
             x2, y2, z2 = self.xyz(t[4:7], pos)
+            only = t[9] if len(t) > 8 and t[8] == "replace" else None
             for x in range(min(x1, x2), max(x1, x2) + 1):
                 for y in range(min(y1, y2), max(y1, y2) + 1):
                     for z in range(min(z1, z2), max(z1, z2) + 1):
-                        self.put(x, y, z, t[7])
+                        if only is None or self.get(x, y, z) == only:
+                            self.put(x, y, z, t[7])
             return
         if head == "setblock":
             t = line.split()
@@ -311,6 +326,22 @@ class Sim:
 
 
 # ---------------------------------------------------------------- 공통 도우미
+
+def sign(v):
+    v = int(v)
+    return (v > 0) - (v < 0)
+
+
+def flat(ops):
+    """정답 동작을 반복·조건 안까지 펼친다."""
+    for o in ops:
+        if o[0] == "repeat":
+            yield from flat(o[2])
+        elif o[0] == "p_if":
+            yield from flat(o[2])
+        else:
+            yield o
+
 
 def solid(b):
     return b != "air"
@@ -428,12 +459,15 @@ class WorldChecks:
                 self.assertNotIn("{key}", line, f"{name}: {line}")
 
     def test_blocks_known(self):
-        used = set()
-        for lines in self.funcs.values():
+        """본 함수는 이미 게임에서 확인한 블록만. 꾸미기(deco/*)는 따로 도니 꾸미기 블록도 된다."""
+        for name, lines in self.funcs.items():
+            used = set()
             for line in lines:
                 t = line.split()
                 if t[0] == "fill":
                     used.add(t[7])
+                    if len(t) > 8 and t[8] == "replace":
+                        used.add(t[9])
                 elif t[0] == "setblock":
                     used.add(t[4])
                 for m in re.finditer(r"(?:if|unless) block \S+ \S+ \S+ (\S+)", line):
@@ -441,7 +475,8 @@ class WorldChecks:
                 m = re.search(r" run (fill|setblock) (.*)", line)
                 if m:
                     used.add(m.group(2).split()[-1])
-        self.assertEqual(used - KNOWN_BLOCKS, set())
+            allowed = KNOWN_BLOCKS | (DECO_BLOCKS if name.startswith("deco/") else set())
+            self.assertEqual(used - allowed, set(), name)
 
     def test_pack_files(self):
         out = self.out
@@ -634,55 +669,174 @@ def out_world_name(name):
 
 class TrainingWorld(WorldChecks, unittest.TestCase):
     NAME = "training"
-    VERSION = [0, 6, 0]
-    TICK_ROOTS = ["sys/tick", "sys/guide_tick"]
+    VERSION = [0, 7, 0]
+    TICK_ROOTS = ["sys/tick", "sys/guide_tick", "deco/bands"] + [f"deco/z{k}" for k in range(1, 11)]
 
-    def prepare_walk(self, sim):
-        for t in (1, 2, 3, 4):
-            sim.scores[(f"c{t}", "fx")] = 10
-        sim.run("sys/gates")
+    def room(self, rid):
+        return next(r for r in self.rooms if r.rid == rid)
 
-    def test_forty_stages(self):
-        rbt = self.out["rooms_by_track"]
-        self.assertEqual([len(rbt[t]) for t in (1, 2, 3, 4)], [10, 10, 10, 10])
-        for t, rooms in rbt.items():
-            self.assertEqual([r.stage for r in rooms], list(range(1, 11)))
+    def at(self, sim, p, r):
+        p["pos"] = [r.pad[0] + 0.5, 1.0, r.pad[1] + 0.5]
 
-    def test_balance_gates(self):
+    # 한 길 (v0.7)
+    def test_one_path_mixes_concepts(self):
+        """40개 방이 북쪽으로 한 줄, 구역마다 좌표 → 에이전트 → 반복 → 조건, 구역을 넘을 때마다 한 단계씩."""
+        rooms = self.out["path_rooms"]
+        self.assertEqual(rooms, self.rooms)
+        self.assertEqual(len(rooms), 40)
+        for i, r in enumerate(rooms):
+            k, j = divmod(i, 4)
+            self.assertEqual((r.n, r.zone, r.level, r.concept), (i + 1, k + 1, k + 1, training.ORDER[j]), r.rid)
+            self.assertEqual(r.rid, f"{r.concept}-{r.level}")
+            self.assertEqual(r.label, f"{i + 1}번 방")
+            self.assertEqual(E.W.tracks[r.track]["d"], (0, -1), f"{r.rid}: 방이 북쪽을 안 봄")
+            x1, z1 = r.w(0, 0)
+            x2, z2 = r.w(r.L + 1, 0)
+            self.assertEqual((x1, x2), (0, 0))
+            self.assertGreater(z1, z2, f"{r.rid}: 입구가 남쪽, 출구가 북쪽이 아님")
+            if i:
+                prev = rooms[i - 1]
+                self.assertGreaterEqual(r.s, prev.s + prev.L + 4, f"{r.rid}: 앞 방과 겹침")
+        for pz in self.out["plazas"]:
+            first = rooms[4 * (pz.k - 1)]
+            self.assertEqual(first.s, pz.end + 1, f"구역 {pz.k} 광장 바로 뒤에 첫 방이 없음")
+        self.assertNotIn("sys/gates", self.funcs, "한 길에는 균형 규칙 문이 필요 없음")
+        self.assertEqual(self.room("4-4").label, "15번 방")  # 4-9 미션 글이 '15번 방 울타리'를 가리킨다
+        self.assertIn("15번 방", self.room("4-9").mission)
+
+    def test_zone_colors_and_titles(self):
         sim = self.fresh()
-        gate = training.STYLE.gate
-        for r in self.out["gates"]:
-            x, z = r.w(0, 0)
-            self.assertEqual(sim.get(x, 2, z), gate if r.stage > 3 else "air", f"{r.rid}: 처음 문 상태")
-        for t in (1, 2, 3, 4):
-            sim.scores[(f"c{t}", "fx")] = 1
-        sim.scores[("c1", "fx")] = 5
-        sim.run("sys/gates")
-        for r in self.out["gates"]:
-            x, z = r.w(0, 0)
-            self.assertEqual(sim.get(x, 2, z), "air" if r.stage <= 4 else gate, f"{r.rid}: 가장 느린 1단계 + 3")
+        for r in self.rooms:
+            zname, wall, accent = training.ZONES[r.zone - 1]
+            x, z = r.w(r.L + 1, -(r.hw + 1))
+            self.assertEqual(sim.get(x, 2, z), wall, f"{r.rid}: 구역 벽 색")
+            self.assertEqual(sim.get(x, E.TOP, z), training.PRE_BAND)
+        p = sim.add_player(0, 1, 5, tags=("fx_intro",))
+        for pz in self.out["plazas"]:
+            x, z = pz.cell(2, 0)
+            p["pos"] = [x + 0.5, 1.0, z + 0.5]
+            sim.tick(1)
+            self.assertIn(("title", 1, f"subtitle {pz.name}"), sim.log, f"구역 {pz.k} 이름이 안 뜸")
 
-    def test_progress_badges_license(self):
-        sim = self.fresh()
-        rbt = self.out["rooms_by_track"]
-        for t in (1, 2, 3):
-            for r in rbt[t][:5]:
+    def test_solved_room_gets_color(self):
+        """방을 풀면 벽 띠와 다음 복도 가운데 줄이 구역 색으로(꾸미기 틱)."""
+        for r in (self.rooms[0], self.rooms[17], self.rooms[-1]):
+            with self.subTest(room=r.rid):
+                sim = self.fresh()
+                cx, cz = r.w(r.L + 1, r.hw + 1)
+                sim.tick(2)
+                self.assertEqual(sim.get(cx, E.TOP, cz), training.PRE_BAND, "풀기 전에 칠해짐")
                 sim.run(f"r/{r.key}/open")
+                sim.tick(1)
+                self.assertEqual(sim.get(cx, E.TOP, cz), r.accent)
+                x, z = r.w(r.L + 2, 0)
+                self.assertEqual(sim.get(x, 0, z), r.accent)
+                x, z = r.w(r.L + 2, 1)
+                self.assertEqual(sim.get(x, 0, z), training.STYLE.floor, "복도 가운데 줄만 칠해야 함")
+                left = [(x, z) for (x, y, z), b in sim.blocks.items()
+                        if y == E.TOP and b == training.PRE_BAND and (x, z) in r.local]
+                self.assertEqual(left, [], "띠가 덜 칠해짐")
+
+    def test_deco_isolated_from_world(self):
+        """꾸미기 함수가 (모르는 블록 때문에) 안 불러와져도 본 월드는 그대로여야 한다."""
+        deco = {n for n in self.funcs if n.startswith("deco/")}
+        self.assertTrue(deco)
+        for name, lines in self.funcs.items():
+            if name in deco:
+                continue
+            for line in lines:
+                for ref in re.findall(r"function (\S+)", line):
+                    self.assertNotIn(ref, deco, f"{name}이(가) 꾸미기 함수를 부름")
+        without = {n: l for n, l in self.funcs.items() if n not in deco}
+        sim = Sim(without)
+        sim.add_player(0, 1, 5)
+        sim.tick(101)
+        self.assertEqual(sim.scores.get(("built", "fx")), 1, "꾸미기 없이 월드가 지어지지 않음")
+        r = self.rooms[0]
+        self.assertTrue(solve(sim, r))
+        sim.tick(1)
+        self.assertTrue(door_open(sim, r), "꾸미기 없이 문이 안 열림")
+
+    def test_plaza_deco_once_and_after_setup(self):
+        sim = self.fresh()
+        for pz in self.out["plazas"]:
+            mx, mz = pz.mark_xz()
+            self.assertEqual(sim.get(mx, -2, mz), training.MARK, f"구역 {pz.k} 꾸미기가 안 됨")
+        deco_cells = {k for k, b in sim.blocks.items() if b in DECO_BLOCKS}
+        self.assertTrue(deco_cells)
+        sim.run("setup")
+        self.assertFalse([k for k, b in sim.blocks.items() if b in DECO_BLOCKS], "setup이 꾸미기를 안 지움")
+        sim.add_player(0, 1, 5)
+        sim.tick(1)
+        self.assertEqual({k for k, b in sim.blocks.items() if b in DECO_BLOCKS}, deco_cells, "setup 뒤 다시 안 꾸밈")
+        n = len(sim.blocks)
+        sim.tick(3)
+        self.assertEqual(len(sim.blocks), n)
+        for x, y, z in deco_cells:  # 가운데 길(a = -1..1)은 비워 둔다
+            self.assertFalse(-1 <= x <= 1 and y >= 1, f"꾸미기가 가운데 길을 막음 ({x}, {y}, {z})")
+        for spot in [self.out["pass_spot"], self.out["license_spot"]] + list(self.out["badge_spot"].values()):
+            self.assertEqual(sim.get(spot[0], 1, spot[1]), "glass", f"표시 자리를 꾸미기가 덮음 {spot}")
+
+    def test_progress_pass_badges_license(self):
+        sim = self.fresh()
+        for r in self.rooms[:11]:
+            sim.run(f"r/{r.key}/open")
+        self.assertEqual(sim.scores.get(("pass", "fx")), 0)
+        sim.run(f"r/{self.rooms[11].key}/open")
+        self.assertEqual(sim.scores.get(("pass", "fx")), 1, "12번 방을 열었는데 허가증이 없음")
+        px, pz = self.out["pass_spot"]
+        self.assertEqual(sim.get(px, 1, pz), "emerald_block")
+        for r in self.rooms[12:19]:
+            sim.run(f"r/{r.key}/open")
         self.assertEqual(sim.scores.get(("lic", "fx")), 0)
         self.assertEqual(sim.scores.get(("배지", "prog")), 3)
-        for r in rbt[4][:5]:
-            sim.run(f"r/{r.key}/open")
-        self.assertEqual(sim.scores.get(("lic", "fx")), 1)
-        self.assertEqual(sim.get(0, 1, 0), "gold_block")
-        for t, (x, z) in training.BADGE_SPOT.items():
+        sim.run(f"r/{self.rooms[19].key}/open")
+        self.assertEqual(sim.scores.get(("lic", "fx")), 1, "20번 방을 열었는데 자격증이 없음")
+        lx, lz = self.out["license_spot"]
+        self.assertEqual(sim.get(lx, 1, lz), "gold_block")
+        for t, (x, z) in self.out["badge_spot"].items():
             self.assertEqual(sim.get(x, 1, z), training.TRACKS[t]["color"])
-        sim.run(f"r/{rbt[1][1].key}/open")  # 뒤 단계를 다시 열어도 진행이 줄지 않는다
-        self.assertEqual(sim.scores.get(("c1", "fx")), 5)
-        self.assertEqual(sim.scores.get(("좌표", "prog")), 5)
+        self.assertEqual(sim.scores.get(("지나온 방", "prog")), 20)
+        sim.run(f"r/{self.rooms[2].key}/open")  # 앞 방을 다시 열어도 진행이 줄지 않는다
+        self.assertEqual(sim.scores.get(("지나온 방", "prog")), 20)
         self.assertEqual(sum(1 for (k, n, txt) in sim.log if "배지 획득" in txt), 4)
+        self.assertEqual(sum(1 for (k, n, txt) in sim.log if "탈출 허가증!" in txt), 1)
+        signals = [txt for (k, n, txt) in sim.log if k == "tellraw" and "신호 기록" in txt]
+        self.assertTrue(signals[0].startswith("[코디의 신호 기록 1]") or "신호 기록 1]" in signals[0])
+
+    def test_continue_pad(self):
+        sim = self.fresh()
+        cx, cz = training.CONTINUE
+        self.assertEqual(sim.get(cx, 0, cz), training.CONTINUE_PAD)
+        p = sim.add_player(cx, 1, cz, tags=("fx_intro",))
+        sim.tick(1)
+        self.assertEqual(Sim.cell(p)[::2], self.rooms[0].pad, "처음엔 1번 방으로")
+        for r in self.rooms[:5]:
+            sim.run(f"r/{r.key}/open")
+        p["pos"] = [cx + 0.5, 1.0, cz + 0.5]
+        sim.tick(1)
+        self.assertEqual(Sim.cell(p)[::2], self.rooms[5].pad, "다섯 방을 열면 6번 방으로")
+        for r in self.rooms:
+            sim.run(f"r/{r.key}/open")
+        p["pos"] = [cx + 0.5, 1.0, cz + 0.5]
+        sim.tick(1)
+        self.assertEqual(Sim.cell(p)[::2], self.out["hall"].cell(2, 0), "다 열면 끝 홀로")
+
+    def test_teacher_jump(self):
+        sim = self.fresh()
+        p = sim.add_player(0, 1, 5, tags=("fx_intro",))
+        sim.run("jump/13", ex=p)
+        for r in self.rooms[:12]:
+            self.assertEqual(sim.scores.get((r.key, "fx")), 1, r.rid)
+            self.assertTrue(door_open(sim, r), r.rid)
+        self.assertEqual(sim.scores.get((self.rooms[12].key, "fx")), 0)
+        self.assertEqual(Sim.cell(p)[::2], self.rooms[12].pad)
+        self.assertEqual(sim.scores.get(("pass", "fx")), 1)
+        self.assertEqual(sorted(n for n in self.funcs if n.startswith("jump/")),
+                         sorted(f"jump/{i}" for i in range(1, 41)))
 
     def test_hidden_path_trap(self):
-        r = self.out["rooms_by_track"][3][1]
+        r = self.room("3-2")
         sim = self.fresh()
         unsafe = [c for c in r.field if c not in r.safe][0]
         p = sim.add_player(unsafe[0], 1, unsafe[1])
@@ -756,8 +910,9 @@ class TrainingWorld(WorldChecks, unittest.TestCase):
                 self.assertNotIn(r.mission, chat[0])
                 sim.tick(40)
                 bars = [e[2] for e in sim.log if e[0] == "title" and e[1] and e[2].startswith("actionbar")]
-                self.assertIn(f"actionbar §e{r.rid} 목표§r {r.goal}", bars)
-                self.assertTrue(all(r.rid in b for b in bars), f"{r.rid}: 다른 방 목표가 보임 {set(bars)}")
+                self.assertIn(f"actionbar §e{r.label} 목표§r {r.goal}", bars)
+                self.assertTrue(all(b.startswith(f"actionbar §e{r.label} 목표") for b in bars),
+                                f"{r.rid}: 다른 방 목표가 보임 {set(bars)}")
                 self.assertLessEqual(len(r.goal), 30, f"{r.rid}: 목표 한 줄이 너무 김")
                 sim.scores[(r.key, "fx")] = 1
                 sim.log.clear()
@@ -814,7 +969,14 @@ class TrainingWorld(WorldChecks, unittest.TestCase):
             self.assertIn("▶", md, f"{path}: 실행 버튼 안내가 없음")
             self.assertNotIn("ESC", md, path)
             if r:
-                self.assertIn(r.rid, md.splitlines()[0])
+                self.assertEqual(md.splitlines()[0], f"# {r.label} {r.title}", path)
+                self.assertIn(f"**{r.label} · {training.TRACKS[r.concept]['short']} · {r.title}**", md, path)
+                if r.rid == "1-4":  # 월드 좌표 정답은 방 자리에 따라 바뀐다
+                    x, _, z = re.search(r"월드 좌표 (-?\d+), 0, (-?\d+)", r.answer).group(0, 1, 2)[1:] + (None,)
+                    avoid = avoid + [f"world({x}, 0, {z})"]
+                tps = {(sign(a), sign(c)) for a, c in re.findall(r"player\.teleport\(pos\((-?\d+), 0, (-?\d+)\)\)", md)}
+                want = {(sign(o[1]), sign(o[3])) for ops in r.solutions for o in flat(ops) if o[0] == "p_tp"}
+                self.assertLessEqual(tps, want, f"{path}: 순간이동 힌트 방향이 방과 다름")
                 self.assertIn("@showdialog", md, f"{path}: 미션 첫 화면이 없음")
             blocks = re.findall(r"```(\w+)\n(.*?)```", md, re.S)
             kinds = [k for k, _ in blocks]

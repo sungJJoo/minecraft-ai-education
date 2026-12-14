@@ -1,31 +1,29 @@
-# 1단계 튜토리얼 '연구원 훈련소' 월드: 네 훈련장 × 10단계, 균형 규칙 문, 배지·자격증, 코디의 신호 기록
+# 1단계 튜토리얼 '연구원 훈련소' 월드: 북쪽으로 이어진 한 길에 40개 방(10개 구역 × 네 개념), 구역 광장, 허가증·배지·자격증, 코디의 신호 기록
 import json
 
 import engine as E
 import guides
 from engine import agent_room, grid_room, rel, tp_room, vec, world_xz
 
-VERSION = "0.6"
+VERSION = "0.7"
 WORLD_NAME = "코딩 탈출 작전 - 연구원 훈련소 v" + VERSION
 SPAWN = (0, 1, 5)
 SPAWN_YAW = 180
 
+# 네 개념. 방은 모두 한 길 위에서 북쪽(-z)을 본다(좌표 방 격자가 북쪽 기준). 색은 배지와 개념 표시에 쓴다
 TRACKS = {
     1: dict(d=(0, -1), color="yellow_wool", name="좌표 탐사대", short="좌표", npc="좌표 박사"),
-    2: dict(d=(1, 0), color="lime_wool", name="에이전트 조종단", short="에이전트", npc="에이전트 정비사"),
-    3: dict(d=(0, 1), color="purple_wool", name="조건 탐정단", short="조건", npc="탐정 부엉이"),
-    4: dict(d=(-1, 0), color="orange_wool", name="반복 건축단", short="반복", npc="블록 건축가"),
+    2: dict(d=(0, -1), color="lime_wool", name="에이전트 조종단", short="에이전트", npc="에이전트 정비사"),
+    3: dict(d=(0, -1), color="purple_wool", name="조건 탐정단", short="조건", npc="탐정 부엉이"),
+    4: dict(d=(0, -1), color="orange_wool", name="반복 건축단", short="반복", npc="블록 건축가"),
 }
 STYLE = E.Style(floor="smooth_stone", base="light_gray_concrete", wall="white_concrete", ceil="glass",
                 ceil_light=False, cover="deepslate_tiles")
-BADGE_SPOT = {1: (0, -2), 2: (2, 0), 3: (0, 2), 4: (-2, 0)}
-GATE_FROM = 4  # 4단계부터 균형 규칙 문이 있다
 # 코드 빌더 가이드(MakeCode 튜토리얼). 저장소의 training/<이름>.md
 # 주소 꼴은 공식 교육 월드(Causeway Digital Python Islands)와 같게: ipc=1&inGame=1 이 있어야 게임 안 코드 빌더와 이어진다
 GUIDE_BASE = ("https://minecraft.makecode.com/?ipc=1&lockedEditor=1&inGame=1"
               "#tutorial:https://github.com/sungJJoo/minecraft-ai-education/")
 GUIDE_START = "training/start"
-AHEAD = 3  # 가장 느린 트랙보다 3단계까지 앞설 수 있다
 
 SIGNALS = {
     1: ["삐빅… 방금 이상한 신호가 잡혔어. 아주 짧았는데, 어디서 온 걸까?",
@@ -80,6 +78,12 @@ def go(track, db, da=0, dy=0):
 def tp(track, db, da=0):
     dx, dz = vec(track, db, da)
     return ("p_tp", dx, 0, dz)
+
+
+def ahead_hole(track, db, da=0):
+    """금 발판에서 앞 db칸, 오른쪽 da칸 바닥의 열쇠 구멍(grid_room targets 꼴)."""
+    dx, dz = vec(track, db, da)
+    return (dx, -1, dz, "hole")
 
 
 # ---------------------------------------------------------------- 트랙 1. 좌표 탐사대 (북쪽, 앞 = -z, 오른쪽 = +x)
@@ -247,11 +251,11 @@ def track3():
     f2 = go(T, 2)
     specs = [
         (grid_room, dict(rid="3-1", track=T, title="비밀번호 문", stars=1, origin=(3, 0), grid=False,
-                         targets=[(0, -1, 2, "hole")],
+                         targets=[ahead_hole(T, 2)],
                          mission="탐정 부엉이의 수수께끼: '다리가 4개인 동물 2마리, 다리는 모두 몇 개?' "
-                                 "채팅 명령 '암호'에 숫자를 받아서, 만약 숫자가 정답이면 열쇠 구멍 (~0, ~-1, ~2)에 블록을 놓고 "
+                                 f"채팅 명령 '암호'에 숫자를 받아서, 만약 숫자가 정답이면 열쇠 구멍 {go(T, 2, dy=-1)}에 블록을 놓고 "
                                  "아니면 '틀렸어!'라고 말하게 해 봐.",
-                         answer="채팅 명령 암호(숫자) → 만약 숫자 = 8 이면 블록 놓기 (~0, ~-1, ~2) 아니면 '틀렸어!' 말하기")),
+                         answer=f"채팅 명령 암호(숫자) → 만약 숫자 = 8 이면 블록 놓기 {go(T, 2, dy=-1)} 아니면 '틀렸어!' 말하기")),
         (hidden_path_room, dict(rid="3-2", track=T)),
         (agent_room, dict(rid="3-3", track=T, title="벽을 만나면", stars=2, pad=(2, -3),
                           gen=[("fwd", 4), ("right",), ("fwd", 3), ("right",), ("fwd", 1), ("place_down", "redstone_block")],
@@ -369,7 +373,7 @@ def hidden_path_room(rid, track, start):
 def temperature_room(rid, track, start):
     """3-7 크다·작다: 온도가 30보다 크면 뜨거운 구멍, 아니면 차가운 구멍. 35 다음 12 순서로."""
     T = track
-    hot, cold = (2, -1, 2), (-2, -1, 2)
+    hot, cold = ahead_hole(T, 2, 2)[:3], ahead_hole(T, 2, -2)[:3]  # 앞으로 두 칸, 오른쪽·왼쪽 두 칸
     r = grid_room(rid=rid, track=T, start=start, title="크다·작다", stars=2, origin=(3, 0), grid=False,
                   targets=[hot + ("hole",), cold + ("hole",)],
                   mission=f"채팅 명령 '온도'에 숫자를 받아서, 만약 숫자가 30보다 크면 뜨거운 구멍 {rel(*hot)}에, "
@@ -435,7 +439,7 @@ def track4():
                        answer=f"반복 3번 {{ 반복 3번 {{ 순간이동 {go(T, 2)}, 발광석 놓기 (~0, ~-1, ~0) }}, 순간이동 {go(T, -6, 2)} }}")),
         (agent_room, dict(rid="4-9", track=T, title="큰 울타리", stars=3, kind="holes", pad=(2, -3),
                           gen=[("fwd", 1), ("repeat", 4, [("repeat", 5, [("place_down", "oak_planks"), ("fwd", 1)]), ("right",)])],
-                          mission="6×6 큰 울타리 20칸! 4-4 울타리 코드에서 숫자 하나만 바꾸면 될까? 블록 5개 이하면 금색 도장.",
+                          mission="6×6 큰 울타리 20칸! 15번 방 울타리 코드에서 숫자 하나만 바꾸면 될까? 블록 5개 이하면 금색 도장.",
                           answer="앞으로 1 → 반복 4번 { 반복 5번 { 아래에 놓기, 앞으로 1 }, 오른쪽 회전 }")),
         (agent_room, dict(rid="4-10", track=T, title="섬 잇기 다리", stars=3, kind="pit", pit=(3, 16), length=19,
                           islands=[(7, 0), (12, 0)],
@@ -446,92 +450,161 @@ def track4():
     return specs
 
 
-# ---------------------------------------------------------------- 로비
+# ---------------------------------------------------------------- 한 길: 구역 10개
+
+ORDER = (1, 2, 4, 3)  # 구역 안 순서: 좌표 → 에이전트 → 반복 → 조건 (기획서 추천 순서)
+PRE_BAND = "white_concrete"  # 방 벽 띠. 방을 풀면 구역 색으로 칠한다(deco/bands)
+PLAZA = 7  # 구역 광장 안쪽 길이
+HALL = 9  # 끝 홀 안쪽 길이
+PASS_ROOM = 12  # 탈출 허가증: 네 개념 3단계까지(구역 3 끝)
+LICENSE_ROOM = 20  # 연구원 자격증: 네 개념 5단계까지(구역 5 끝)
+MARK = "sea_lantern"  # 광장 꾸미기를 마쳤다는 표시(바닥 아래 y=-2)
+CONTINUE_PAD = "diamond_block"  # 로비의 이어하기 발판
+
+# (이름, 벽, 방을 풀면 칠할 띠 색)
+ZONES = [
+    ("새싹 정원", "lime_concrete", "green_concrete"),
+    ("바닷속 연구실", "light_blue_concrete", "cyan_concrete"),
+    ("딸기 사탕 마을", "pink_concrete", "red_concrete"),
+    ("해바라기 들판", "yellow_concrete", "orange_concrete"),
+    ("보라 수정 동굴", "purple_concrete", "magenta_concrete"),
+    ("노을 사막", "orange_concrete", "yellow_concrete"),
+    ("눈꽃 얼음 성", "white_concrete", "light_blue_concrete"),
+    ("버섯 숲", "red_concrete", "brown_concrete"),
+    ("무지개 길", "blue_concrete", "lime_concrete"),
+    ("별빛 우주 기지", "black_concrete", "yellow_concrete"),
+]
+RAINBOW = ("red_wool", "orange_wool", "yellow_wool", "lime_wool", "light_blue_wool", "blue_wool", "purple_wool")
+
+
+def xz(along, across):
+    """한 길 위 지역 좌표(along = 로비에서 북쪽으로, across = 오른쪽 +)를 월드 x, z로."""
+    return world_xz(1, along, across)
+
+
+def box_fill(f, b1, a1, b2, a2, y1, y2, block):
+    x1, z1 = xz(b1, a1)
+    x2, z2 = xz(b2, a2)
+    f.fill(x1, y1, z1, x2, y2, z2, block)
+
+
+class Plaza:
+    """구역 입구 광장(또는 끝 홀): along q는 입구 벽, q + n + 1은 출구 벽(끝 홀은 막힘), 폭 a = -6..6."""
+
+    def __init__(self, k, q, n, wall, accent, closed=False):
+        self.k, self.q, self.n, self.wall, self.accent, self.closed = k, q, n, wall, accent, closed
+        self.end = q + n + 1
+
+    def cell(self, b, a):
+        """광장 안쪽 b(1..n), a(-5..5) 칸의 월드 x, z."""
+        return xz(self.q + b, a)
+
+    def volume(self):
+        x1, z1 = xz(self.q + 1, -5)
+        x2, z2 = xz(self.q + self.n, 5)
+        return E.box_sel(x1, 0, z1, x2, 4, z2)
+
+    def mark_xz(self):
+        return self.cell(1, 0)
+
+    def build(self, f):
+        s, q, e = STYLE, self.q, self.end
+        f.comment(f"구역 {self.k} 광장")
+        box_fill(f, q, -6, e, 6, 0, 0, s.base)
+        box_fill(f, q + 1, -5, e - 1, 5, 1, E.TOP, "air")
+        box_fill(f, q + 1, -5, e - 1, 5, 0, 0, s.floor)
+        box_fill(f, q + 1, 0, e - 1, 0, 0, 0, self.accent)  # 가운데 색 길
+        for side in (-6, 6):
+            box_fill(f, q, side, e, side, 1, E.TOP, self.wall)
+        for b in (q, e):
+            box_fill(f, b, -6, b, 6, 1, E.TOP, self.wall)
+        box_fill(f, q, -6, e, -6, E.TOP, E.TOP, self.accent)
+        box_fill(f, q, 6, e, 6, E.TOP, E.TOP, self.accent)
+        box_fill(f, q, -6, q, 6, E.TOP, E.TOP, self.accent)
+        box_fill(f, e, -6, e, 6, E.TOP, E.TOP, self.accent)
+        box_fill(f, q, -1, q, 1, 1, 3, "air")
+        if not self.closed:
+            box_fill(f, e, -1, e, 1, 1, 3, "air")
+        x1, z1 = xz(q, -6)
+        x2, z2 = xz(e, 6)
+        E.ceiling(f, x1, z1, x2, z2)
+        E.guard(f, x1, z1, x2, z2)
+
 
 def build_lobby(f):
     s = STYLE
-    f.comment("밝은 훈련소 로비")
+    f.comment("밝은 훈련소 로비: 북쪽 한 출구, 무지개 띠, 이어하기 발판")
     f.fill(-8, 0, -8, 8, 0, 8, s.base)
+    f.fill(-7, 1, -7, 7, E.TOP, 7, "air")
     f.fill(-7, 0, -7, 7, 0, 7, s.floor)
     for (x1, z1, x2, z2) in ((-8, -8, 8, -8), (-8, 8, 8, 8), (-8, -8, -8, 8), (8, -8, 8, 8)):
         f.fill(x1, 1, z1, x2, E.TOP, z2, s.wall)
+    for i, x in enumerate(range(-8, 9)):  # 무지개 띠
+        c = RAINBOW[i % len(RAINBOW)]
+        f.setblock(x, E.TOP, -8, c)
+        f.setblock(x, E.TOP, 8, c)
+        f.setblock(-8, E.TOP, x, c)
+        f.setblock(8, E.TOP, x, c)
     E.ceiling(f, -8, -8, 8, 8)
     E.guard(f, -8, -8, 8, 8)
     f.setblock(0, 0, 0, s.key_glow)
-    f.setblock(0, 1, 0, "glass")  # 자격증 자리
-    for t, (x, z) in BADGE_SPOT.items():
-        f.setblock(x, 1, z, "glass")  # 배지 자리
-    for t, info in TRACKS.items():
-        x1, z1 = world_xz(t, 8, -1)
-        x2, z2 = world_xz(t, 8, 1)
-        f.fill(x1, 1, z1, x2, 3, z2, "air")
-        f.fill(x1, 4, z1, x2, 4, z2, info["color"])
-        k1, k2 = world_xz(t, 9, -2), world_xz(t, 11, 2)
-        f.fill(k1[0], 0, k1[1], k2[0], 0, k2[1], s.base)
-        for side in (-2, 2):
-            s1, s2 = world_xz(t, 9, side), world_xz(t, 11, side)
-            f.fill(s1[0], 1, s1[1], s2[0], E.TOP, s2[1], s.wall)
-        E.ceiling(f, k1[0], k1[1], k2[0], k2[1])
-        E.guard(f, k1[0], k1[1], k2[0], k2[1])
-        c1, c2 = world_xz(t, 9, -1), world_xz(t, 11, 1)
-        f.fill(c1[0], 0, c1[1], c2[0], 0, c2[1], s.floor)
-        a1, a2 = world_xz(t, 3, 0), world_xz(t, 11, 0)
-        f.fill(a1[0], 0, a1[1], a2[0], 0, a2[1], info["color"])
-
-
-def build_end_wall(f, track, along):
-    """훈련장 끝: 금 블록 장식이 있는 벽."""
-    s = STYLE
-    x1, z1 = world_xz(track, along, -2)
-    x2, z2 = world_xz(track, along, 2)
-    f.fill(x1, 0, z1, x2, E.TOP, z2, s.wall)
-    f.fill(x1, E.CEIL, z1, x2, E.CEIL, z2, s.ceil)
+    for z in range(-7, 0):  # 출구로 가는 무지개 길
+        f.setblock(0, 0, z, RAINBOW[(z + 7) % len(RAINBOW)])
+    px, pz = CONTINUE
+    f.setblock(px, 0, pz, CONTINUE_PAD)
+    for (dx, dz) in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+        f.setblock(px + dx, 0, pz + dz, "gold_block")
+    f.fill(-1, 1, -8, 1, 3, -8, "air")
+    # 로비와 첫 광장을 잇는 복도(along 9..11)
+    box_fill(f, 9, -2, 11, 2, 0, 0, s.base)
+    box_fill(f, 9, -1, 11, 1, 0, 0, s.floor)
+    box_fill(f, 9, 0, 11, 0, 0, 0, RAINBOW[0])
+    for side in (-2, 2):
+        box_fill(f, 9, side, 11, side, 1, E.TOP, s.wall)
+    x1, z1 = xz(9, -2)
+    x2, z2 = xz(11, 2)
+    E.ceiling(f, x1, z1, x2, z2)
     E.guard(f, x1, z1, x2, z2)
-    for a in (-1, 0, 1):
-        x, z = world_xz(track, along, a)
-        f.setblock(x, 2, z, "gold_block" if a == 0 else TRACKS[track]["color"])
+
+
+CONTINUE = (-4, -4)  # 이어하기 발판 (x, z)
 
 
 NPC_TEXT = {
     "codi": "반가워, 신입 연구원! 나는 연구소 AI 코디야. 이 연구소의 문은 손이 아니라 코드로만 열려. "
-            "네 훈련장에서 네 가지 코딩을 모두 배워 오면 연구원 자격증을 줄게. "
-            "한 훈련장만 너무 앞서가면 문이 잠겨(균형 규칙). 오른쪽 점수판에서 훈련 진행을 확인해!",
-    "npc_track1": "나는 좌표 박사! 좌표 탐사대 훈련장에서는 에이전트 없이, 숫자만으로 블록을 원하는 자리에 놓는단다.",
-    "npc_track2": "에이전트 정비사야. 에이전트 조종단에서는 에이전트에게 순서대로 명령해서 길을 찾게 해.",
-    "npc_track3": "부엉… 탐정 부엉이다. 조건 탐정단에서는 '만약 ~라면'으로 진짜와 가짜를 가려내지.",
-    "npc_track4": "블록 건축가야! 반복 건축단에서는 같은 일을 몇 번 하는지 세어서 반복 블록으로 짧게 짓는다.",
+            "북쪽으로 이어진 길에 방이 40개 있어. 방마다 좌표, 에이전트, 반복, 조건을 번갈아 연습하게 될 거야. "
+            "12번 방을 열면 탈출 허가증, 20번 방을 열면 연구원 자격증을 줄게. "
+            "다음에 다시 오면 로비의 다이아몬드 발판을 밟아. 마지막으로 열던 방으로 바로 보내 줄게.",
+    "npc_track1": "나는 좌표 박사! 좌표 방에서는 에이전트 없이, 숫자만으로 블록을 원하는 자리에 놓는단다.",
+    "npc_track2": "에이전트 정비사야. 에이전트 방에서는 에이전트에게 순서대로 명령해서 길을 찾게 해.",
+    "npc_track3": "부엉… 탐정 부엉이다. 조건 방에서는 '만약 ~라면'으로 진짜와 가짜를 가려내지.",
+    "npc_track4": "블록 건축가야! 반복 방에서는 같은 일을 몇 번 하는지 세어서 반복 블록으로 짧게 짓는다.",
 }
 
 
 def npcs():
-    out = [("코디", 2, 4, "codi")]
-    for t, info in TRACKS.items():
-        x, z = world_xz(t, 6, 3)
-        out.append((info["npc"], x, z, f"npc_track{t}"))
+    out = [("코디", 3, 3, "codi")]
+    for t, (x, z) in zip((1, 2, 4, 3), ((-5, 5), (-5, 1), (5, 1), (5, 5))):
+        out.append((TRACKS[t]["npc"], x, z, f"npc_track{t}"))
     return out
 
 
-# ---------------------------------------------------------------- 진행: 신호 기록, 배지, 자격증, 균형 규칙 문
+# ---------------------------------------------------------------- 진행: 신호 기록, 지나온 방, 허가증, 배지, 자격증
 
-def prog_name(t):
-    return f"\"{TRACKS[t]['short']}\""
-
-
-def add_progress(rooms_by_track):
-    for t, rooms in rooms_by_track.items():
-        for i, r in enumerate(rooms, start=1):
-            vol = r.volume()
-            r.stage = i
-            r.open_subtitle = f"{TRACKS[t]['short']} {i}단계 통과!"
-            r.open_extra.append("tellraw @a[" + vol + "] " + json.dumps(
-                {"rawtext": [{"text": f"§b[코디의 신호 기록 · {TRACKS[t]['short']} {i}]§r {SIGNALS[t][i - 1]}"}]},
-                ensure_ascii=False))
-            r.open_extra.append(f"execute if score c{t} fx matches ..{i - 1} run scoreboard players set c{t} fx {i}")
-            r.open_extra.append(f"scoreboard players operation {prog_name(t)} prog = c{t} fx")
-            if i == 5:
-                r.open_extra.append(f"execute unless score b{t} fx matches 1 run function sys/badge{t}")
-            if i == 10:
-                r.open_extra.append(f"title @a[{vol}] subtitle {TRACKS[t]['name']} 훈련 완료!")
+def add_progress(rooms):
+    for r in rooms:
+        vol, n, t = r.volume(), r.n, r.concept
+        r.open_subtitle = f"{r.label} 통과!"
+        r.open_extra.append("tellraw @a[" + vol + "] " + json.dumps(
+            {"rawtext": [{"text": f"§b[코디의 신호 기록 {n}]§r {SIGNALS[t][r.level - 1]}"}]}, ensure_ascii=False))
+        r.open_extra.append(f"execute if score cur fx matches ..{n - 1} run scoreboard players set cur fx {n}")
+        r.open_extra.append("scoreboard players operation \"지나온 방\" prog = cur fx")
+        if r.level == 5:
+            r.open_extra.append(f"execute unless score b{t} fx matches 1 run function sys/badge{t}")
+        if n == PASS_ROOM:
+            r.open_extra.append("execute unless score pass fx matches 1 run function sys/pass_get")
+        if n == len(rooms):
+            r.open_extra.append(f"title @a[{vol}] subtitle 40개 방을 모두 열었어! 훈련 완료!")
 
     for t in TRACKS:
         b = E.fn(f"sys/badge{t}")
@@ -540,47 +613,174 @@ def add_progress(rooms_by_track):
         b.add("scoreboard players add \"배지\" prog 1")
         b.add(f"setblock {x} 1 {z} {TRACKS[t]['color']}")
         b.add(f"title @a title §6{TRACKS[t]['short']} 배지 획득!")
-        b.tellraw("@a", f"§6[배지]§r {TRACKS[t]['name']} 필수 5단계를 모두 마쳤어! 로비 가운데 배지 자리에 불이 들어왔어.")
+        b.tellraw("@a", f"§6[배지]§r {TRACKS[t]['short']} 방 5단계까지 마쳤어! 구역 6 광장의 배지 자리에 불이 들어왔어.")
         b.add("playsound random.totem @a")
         b.add("function sys/license")
     lic = E.fn("sys/license")
     lic.add("execute if score b1 fx matches 1 if score b2 fx matches 1 if score b3 fx matches 1 "
             "if score b4 fx matches 1 unless score lic fx matches 1 run function sys/license_get")
     get = E.fn("sys/license_get")
+    x, z = LICENSE_SPOT
     get.add("scoreboard players set lic fx 1")
-    get.add("setblock 0 1 0 gold_block")
+    get.add(f"setblock {x} 1 {z} gold_block")
     get.add("title @a title §6연구원 자격증!")
-    get.add("title @a subtitle 이제 최종 탈출에 참가할 수 있어")
-    get.tellraw("@a", "§6[코디]§r 축하해! 네 훈련장의 필수 단계를 모두 마쳤어. 이제 너는 정식 연구원이야. "
-                      "연구소 어느 문이든 열 수 있어. 심화 단계(6~10)에도 도전해 봐!")
+    get.add("title @a subtitle 네 개념 5단계를 모두 마쳤어")
+    get.tellraw("@a", "§6[코디]§r 축하해! 이제 너는 정식 연구원이야. 연구소 어느 문이든 열 수 있어. "
+                      "남은 방(21~40번)은 심화 단계야. 계속 도전해 봐!")
     get.add("playsound ui.toast.challenge_complete @a")
+    pg = E.fn("sys/pass_get")
+    x, z = PASS_SPOT
+    pg.add("scoreboard players set pass fx 1")
+    pg.add(f"setblock {x} 1 {z} emerald_block")
+    pg.add("title @a title §a탈출 허가증!")
+    pg.add("title @a subtitle 최종 탈출에 참가할 수 있어")
+    pg.tellraw("@a", "§a[코디]§r 좌표, 에이전트, 반복, 조건을 모두 3단계까지 해냈어! 탈출 허가증이야. "
+                     "이제 친구들과 최종 탈출 작전에 참가할 수 있어. 20번 방까지 가면 연구원 자격증도 받아.")
+    pg.add("playsound ui.toast.challenge_complete @a")
 
 
-def add_gates(rooms_by_track):
-    g = E.fn("sys/gates")
-    g.add("scoreboard players set gt fx 0")
-    g.add("scoreboard players operation mn fx = c1 fx")
-    for t in (2, 3, 4):
-        g.add(f"scoreboard players operation mn fx < c{t} fx")
-    g.add("scoreboard players operation lim fx = mn fx")
-    g.add(f"scoreboard players add lim fx {AHEAD}")
-    gates = []
-    for t, rooms in rooms_by_track.items():
-        for r in rooms:
-            if r.stage < GATE_FROM:
-                continue
-            x1, z1 = r.w(0, -1)
-            x2, z2 = r.w(0, 1)
-            cell = f"{min(x1, x2)} 1 {min(z1, z2)} {max(x1, x2)} 3 {max(z1, z2)}"
-            g.add(f"execute if score lim fx matches {r.stage}.. run fill {cell} air")
-            g.add(f"execute if score lim fx matches ..{r.stage - 1} run fill {cell} {STYLE.gate}")
-            cx, cz = r.w(0, 0)
-            c1, c2 = r.w(-2, -1), r.w(-1, 1)
-            g.add(f"execute if block {cx} 2 {cz} {STYLE.gate} run title @a[{E.box_sel(c1[0], 1, c1[1], c2[0], 3, c2[1])}] "
-                  f"actionbar §c균형 규칙! 가장 느린 훈련장보다 {AHEAD}단계 넘게 앞설 수 없어. 다른 훈련장을 먼저 해 봐.")
-            r.gate = (x1, z1, x2, z2)
-            gates.append(r)
-    return gates
+BADGE_SPOT, LICENSE_SPOT, PASS_SPOT = {}, None, None
+
+
+def add_continue(rooms, end_xz):
+    """로비 이어하기: 아직 안 푼 첫 방의 금 발판으로. 강사용 jump/<n>: 앞 방을 모두 열고 n번 방으로."""
+    c = E.fn("sys/continue")
+    c.add("scoreboard players set go fx 0")
+    for r in rooms:
+        px, pz = r.pad
+        yaw = E.YAW[r.facing]
+        c.add(f"execute if score go fx matches 0 if score {r.key} fx matches 0 run tp @s {E.tp_xyz(px, pz)} {yaw} 0")
+        c.add(f"execute if score go fx matches 0 if score {r.key} fx matches 0 run scoreboard players set go fx 1")
+    c.add(f"execute if score go fx matches 0 run tp @s {E.tp_xyz(*end_xz)} 180 0")
+    c.tellraw("@s", "§b[코디]§r 마지막으로 열던 방으로 보내 줄게!")
+    for i, r in enumerate(rooms):
+        j = E.fn(f"jump/{r.n}")
+        j.comment(f"강사용: 1~{r.n - 1}번 방을 모두 열고 {r.label}으로 보낸다(아이 노트북이 바뀌었거나 중간에 온 아이)")
+        for prev in rooms[:i]:
+            j.add(f"function r/{prev.key}/open")
+        px, pz = r.pad
+        j.add(f"tp @s {E.tp_xyz(px, pz)} {E.YAW[r.facing]} 0")
+        j.tellraw("@s", f"§7앞 방을 모두 열었어. {r.label}부터 시작해.")
+
+
+# ---------------------------------------------------------------- 꾸미기 (따로 도는 틱 함수: 실패해도 본 월드는 그대로)
+
+def bed(f, pz, b1, a1, b2, a2, y, block):
+    """광장 안쪽 상자(b, a)를 채운다."""
+    x1, z1 = pz.cell(b1, a1)
+    x2, z2 = pz.cell(b2, a2)
+    f.fill(x1, y, z1, x2, y, z2, block)
+
+
+def put(f, pz, b, a, y, block):
+    x, z = pz.cell(b, a)
+    f.setblock(x, y, z, block)
+
+
+def deco_zone(f, pz):
+    """구역 테마 꾸미기. 가운데 길(a = -1..1)은 비워 둔다. 표시 자리(허가증·배지·자격증)는 건드리지 않는다."""
+    k = pz.k
+    sides = (-4, 4)
+    if k == 1:  # 새싹 정원: 이끼 화단, 진달래 덤불, 벚나무 잎, 분홍 꽃잎
+        for a in sides:
+            bed(f, pz, 1, a - 1, pz.n, a + 1, 0, "moss_block")
+            for b in (2, 4, 6):
+                put(f, pz, b, a, 1, "flowering_azalea" if b == 4 else "azalea")
+            put(f, pz, 1, a, 1, "pink_petals")
+            put(f, pz, pz.n, a, 1, "pink_petals")
+            bed(f, pz, 3, a - 1, 5, a + 1, 5, "cherry_leaves")
+    elif k == 2:  # 바닷속: 프리즈머린 기둥, 바다 랜턴, 파란 유리 물결
+        for a in sides:
+            for b in (2, pz.n - 1):
+                for y in range(1, 5):
+                    put(f, pz, b, a, y, "prismarine")
+                put(f, pz, b, a, 5, "sea_lantern")
+            bed(f, pz, 3, a, pz.n - 2, a, 1, "blue_stained_glass")
+            bed(f, pz, 3, a, pz.n - 2, a, 2, "light_blue_stained_glass")
+            bed(f, pz, 3, a, pz.n - 2, a, 3, "cyan_stained_glass")
+    elif k == 3:  # 딸기 사탕: 분홍·빨강 무늬 바닥, 석영 받침 위 케이크
+        for a in sides:
+            for b in range(1, pz.n + 1):
+                for da in (-1, 0, 1):
+                    put(f, pz, b, a + da, 0, "pink_glazed_terracotta" if (b + da) % 2 else "red_glazed_terracotta")
+            for b in (2, 6):
+                put(f, pz, b, a, 1, "quartz_block")
+                put(f, pz, b, a, 2, "cake")
+    elif k == 4:  # 해바라기 들판: 건초 더미, 벌집, 노란 개구리불 (허가증 받침 a = -4, b = 4는 비움)
+        for a in sides:
+            for b in (1, 2, 6, 7):
+                put(f, pz, b, a, 1, "hay_block")
+            put(f, pz, 2, a, 2, "honeycomb_block")
+            put(f, pz, 6, a, 2, "ochre_froglight")
+        put(f, pz, 4, 4, 1, "hay_block")
+        put(f, pz, 4, 4, 2, "ochre_froglight")
+    elif k == 5:  # 보라 수정 동굴: 자수정 무더기, 진주빛 개구리불
+        for a in sides:
+            for b in (1, 3, 5, 7):
+                put(f, pz, b, a, 1, "amethyst_block")
+                put(f, pz, b, a, 2, "amethyst_cluster")
+            put(f, pz, 2, a + (1 if a > 0 else -1), 1, "pearlescent_froglight")
+            put(f, pz, 6, a + (1 if a > 0 else -1), 1, "pearlescent_froglight")
+    elif k == 6:  # 노을 사막: 사암 기둥과 주황 무늬 (배지·자격증 자리는 비움)
+        for b in (1, pz.n):
+            for a in sides:
+                for y in range(1, 4):
+                    put(f, pz, b, a, y, "sandstone")
+                put(f, pz, b, a, 4, "orange_glazed_terracotta")
+        for b in range(1, pz.n + 1):
+            put(f, pz, b, -2, 0, "orange_glazed_terracotta")
+            put(f, pz, b, 2, 0, "orange_glazed_terracotta")
+    elif k == 7:  # 눈꽃 얼음 성: 눈 바닥, 얼음 기둥, 랜턴
+        for a in sides:
+            bed(f, pz, 1, a - 1, pz.n, a + 1, 0, "snow")
+            for b in (2, 6):
+                for y in range(1, 4):
+                    put(f, pz, b, a, y, "packed_ice" if y < 3 else "blue_ice")
+                put(f, pz, b, a, 4, "lantern")
+    elif k == 8:  # 버섯 숲: 큰 버섯 두 개와 버섯불
+        for a in sides:
+            for y in (1, 2, 3):
+                put(f, pz, 4, a, y, "brown_mushroom_block" if y < 3 else "shroomlight")
+            bed(f, pz, 3, a - 1, 5, a + 1, 4, "red_mushroom_block")
+            put(f, pz, 1, a, 1, "shroomlight")
+            put(f, pz, pz.n, a, 1, "shroomlight")
+    elif k == 9:  # 무지개 길: 양털 무지개 문
+        for i, c in enumerate(RAINBOW[:5]):
+            y = 1 + i
+            for a in (-5 + i, 5 - i):
+                put(f, pz, 4, a, y, c)
+    elif k == 10:  # 별빛 우주 기지: 검은 바닥에 별, 엔드 막대
+        for a in sides:
+            bed(f, pz, 1, a - 1, pz.n, a + 1, 0, "black_concrete")
+            for (b, da) in ((1, -1), (3, 1), (5, 0), (7, -1), (2, 1), (6, 1)):
+                put(f, pz, b, a + da, 0, "glowstone" if b % 2 else "sea_lantern")
+            put(f, pz, 4, a, 1, "end_rod")
+    mx, mz = pz.mark_xz()
+    f.setblock(mx, -2, mz, MARK)
+
+
+def add_deco(rooms, plazas):
+    """꾸미기 틱 뿌리: 구역마다 하나(광장 꾸미기), 띠 색칠 하나. 본 월드 함수는 이 함수들을 부르지 않는다."""
+    bands = E.fn("deco/bands")
+    bands.comment("방을 풀면 그 방 벽 띠를 구역 색으로 칠하고, 다음 복도 가운데 줄도 칠한다")
+    for r in rooms:
+        cx, cz = r.w(r.L + 1, r.hw + 1)
+        g = E.fn(f"deco/band/{r.key}")
+        x1, z1 = r.w(0, -(r.hw + 1))
+        x2, z2 = r.w(r.L + 1, r.hw + 1)
+        g.add(f"fill {min(x1, x2)} {E.TOP} {min(z1, z2)} {max(x1, x2)} {E.TOP} {max(z1, z2)} {r.accent} replace {PRE_BAND}")
+        c1, c2 = r.w(r.L + 2, 0), r.w(r.L + 3, 0)
+        g.add(f"fill {min(c1[0], c2[0])} 0 {min(c1[1], c2[1])} {max(c1[0], c2[0])} 0 {max(c1[1], c2[1])} {r.accent} "
+              f"replace {STYLE.floor}")
+        bands.add(f"execute if score built fx matches 1 if score {r.key} fx matches 1 "
+                  f"if block {cx} {E.TOP} {cz} {PRE_BAND} run function deco/band/{r.key}")
+    E.W.roots.append("deco/bands")
+    for pz in plazas:
+        root = E.fn(f"deco/z{pz.k}")
+        mx, mz = pz.mark_xz()
+        root.add(f"execute if score built fx matches 1 unless block {mx} -2 {mz} {MARK} run function deco/zone{pz.k}")
+        deco_zone(E.fn(f"deco/zone{pz.k}"), pz)
+        E.W.roots.append(f"deco/z{pz.k}")
 
 
 def guide_path(r):
@@ -588,69 +788,107 @@ def guide_path(r):
 
 
 def main():
+    global LICENSE_SPOT, PASS_SPOT
     E.begin("연구원 훈련소", TRACKS, STYLE)
-    rooms_by_track, ends = {}, {}
-    for t, specs in ((1, track1()), (2, track2()), (3, track3()), (4, track4())):
-        rooms, end = E.chain_rooms(t, 12, specs)
-        rooms_by_track[t] = rooms
-        ends[t] = end
-    for t, rooms in rooms_by_track.items():
-        for r in rooms:
-            if "{key}" in r.answer:
-                (x, z) = (r.pad[0] + 3, r.pad[1] - 3)
-                r.answer = r.answer.replace("{key}", f"{x}, 0, {z}")
-    add_progress(rooms_by_track)
-    gates = add_gates(rooms_by_track)
-    for rooms in rooms_by_track.values():
-        for r in rooms:  # 모든 방에 가이드(training/<방>.md)와 화면 아래 목표 한 줄
-            r.guide = GUIDE_BASE + guide_path(r)
-            r.goal = guides.ROOMS[r.rid]["goal"]
-    for t, rooms in rooms_by_track.items():
-        for r in rooms:
-            r.finish()
+    specs = {1: track1(), 2: track2(), 3: track3(), 4: track4()}
+    rooms, plazas = [], []
+    along = 12
+    for k, (zname, wall, accent) in enumerate(ZONES, start=1):
+        pz = Plaza(k, along, PLAZA, wall, accent)
+        pz.name = zname
+        plazas.append(pz)
+        along = pz.end + 1
+        E.W.palette = {"wall": wall, "band": PRE_BAND}
+        for t in ORDER:
+            make, kw = specs[t][k - 1]
+            r = make(start=along, **kw)
+            r.n, r.zone, r.concept, r.level, r.accent = len(rooms) + 1, k, t, k, accent
+            r.label = f"{r.n}번 방"
+            r.subtitle = f"{TRACKS[t]['short']} · {r.title}"
+            rooms.append(r)
+            along = r.s + r.L + 4
+    E.W.palette = {}
+    hall = Plaza(len(ZONES) + 1, along, HALL, "white_concrete", "gold_block", closed=True)
+    hall.name = "졸업 홀"
+
+    # 표시 자리: 허가증은 구역 4 광장, 배지·자격증은 구역 6 광장
+    PASS_SPOT = plazas[3].cell(4, -4)
+    for i, t in enumerate(ORDER):
+        BADGE_SPOT[t] = plazas[5].cell(2 + 2 * i, -4)
+    LICENSE_SPOT = plazas[5].cell(4, 4)
+
+    for r in rooms:
+        if "{key}" in r.answer:
+            (x, z) = (r.pad[0] + 3, r.pad[1] - 3)
+            r.answer = r.answer.replace("{key}", f"{x}, 0, {z}")
+    add_progress(rooms)
+    for r in rooms:  # 모든 방에 가이드(training/<방>.md)와 화면 아래 목표 한 줄
+        r.guide = GUIDE_BASE + guide_path(r)
+        r.goal = guides.ROOMS[r.rid]["goal"]
+        r.finish()
 
     build_lobby(E.fn("build/lobby"))
-    walls = E.fn("build/walls")
-    for t, along in ends.items():
-        build_end_wall(walls, t, along)
+    pf = E.fn("build/plazas")
+    for pz in plazas + [hall]:
+        pz.build(pf)
+    for t, (x, z) in BADGE_SPOT.items():
+        pf.setblock(x, 0, z, "iron_block")
+        pf.setblock(x, 1, z, "glass")
+    for (x, z) in (LICENSE_SPOT, PASS_SPOT):
+        pf.setblock(x, 0, z, "iron_block")
+        pf.setblock(x, 1, z, "glass")
+    hx2, hz2 = xz(hall.end, 0)
+    pf.setblock(hx2, 2, hz2, "gold_block")  # 끝 홀 벽 장식(확인 블록)
+
+    add_continue(rooms, hall.cell(2, 0))
+    add_deco(rooms, plazas)
 
     areas = [("fx_lobby", -12, -12, 12, 12)]
-    for t, along in ends.items():
-        x1, z1 = world_xz(t, 9, -8)
-        x2, z2 = world_xz(t, along + 2, 8)
-        areas.append((f"fx_track{t}", x1, z1, x2, z2))
+    far = hall.end + 2
+    step = 320
+    for i, a0 in enumerate(range(9, far + 1, step)):
+        a1 = min(a0 + step - 1, far)
+        x1, z1 = xz(a0, -12)
+        x2, z2 = xz(a1, 12)
+        areas.append((f"fx_path{i + 1}", x1, z1, x2, z2))
 
-    play = ["scoreboard players add gt fx 1", "execute if score gt fx matches 20.. run function sys/gates"]
-    for t in TRACKS:
-        play.append(f"tag @a[x=-7,y=-1,z=-7,dx=14,dy=6,dz=14] remove fx_w{t}")
-        x1, z1 = world_xz(t, 9, -1)
-        x2, z2 = world_xz(t, 11, 1)
-        play.append(f"execute as @a[{E.box_sel(x1, 0, z1, x2, 4, z2)},tag=!fx_w{t}] run function sys/wing{t}")
-        w = E.fn(f"sys/wing{t}")
-        w.add(f"tag @s add fx_w{t}")
-        w.add(f"title @s title §e훈련장 {t}")
-        w.add(f"title @s subtitle {TRACKS[t]['name']}")
+    play = [f"execute as @a[x=-7,y=0,z=-7,dx=14,dy=4,dz=14] at @s if block ~ ~-1 ~ {CONTINUE_PAD} run function sys/continue"]
+    for pz in plazas + [hall]:
+        play.append(f"execute as @a[{pz.volume()},tag=!fx_z{pz.k}] run function sys/zone{pz.k}")
+        zf = E.fn(f"sys/zone{pz.k}")
+        zf.add(f"tag @s add fx_z{pz.k}")
+        if pz is hall:
+            zf.add("title @s title §6졸업 홀")
+            zf.add("title @s subtitle 연구원 훈련소 40개 방 완주!")
+        else:
+            zf.add(f"title @s title §e구역 {pz.k}")
+            zf.add(f"title @s subtitle {pz.name}")
+        zf.add("playsound random.orb @s")
 
     setup_scores = ["scoreboard objectives add prog dummy \"훈련 진행\"",
                     "scoreboard objectives setdisplay sidebar prog",
-                    "scoreboard players set lic fx 0"]
+                    "scoreboard players set lic fx 0", "scoreboard players set pass fx 0",
+                    "scoreboard players set cur fx 0", "scoreboard players set \"지나온 방\" prog 0",
+                    "scoreboard players set \"배지\" prog 0"]
     for t in TRACKS:
-        setup_scores += [f"scoreboard players set c{t} fx 0", f"scoreboard players set b{t} fx 0",
-                         f"scoreboard players set {prog_name(t)} prog 0"]
-    setup_scores.append("scoreboard players set \"배지\" prog 0")
-    checks = [(0, 0, 0, STYLE.key_glow)]
-    for t, along in ends.items():
-        x, z = world_xz(t, along, 0)
-        checks.append((x, 2, z, "gold_block"))
+        setup_scores.append(f"scoreboard players set b{t} fx 0")
+    setup_after = []
+    for pz in plazas:  # 광장 꾸미기를 다시 하게 표시를 지운다
+        mx, mz = pz.mark_xz()
+        setup_after.append(f"setblock {mx} -2 {mz} air")
+    checks = [(0, 0, 0, STYLE.key_glow), (hx2, 2, hz2, "gold_block")]
     cfg = dict(
-        areas=areas, play=play, spawn=SPAWN, spawn_yaw=SPAWN_YAW, builds=["build/lobby", "build/walls"],
-        setup_scores=setup_scores, setup_after=["function sys/gates"], npcs=npcs(), checks=checks,
+        areas=areas, play=play, spawn=SPAWN, spawn_yaw=SPAWN_YAW, builds=["build/lobby", "build/plazas"],
+        setup_scores=setup_scores, setup_after=setup_after, npcs=npcs(), checks=checks,
         intro_title="§e연구원 훈련소", intro_subtitle="폭스 연구소 지상 1층",
         intro_lines=["§b[코디]§r " + NPC_TEXT["codi"],
-                     "§7로비 네 방향의 색깔 길이 네 훈련장으로 이어져. 추천 순서는 좌표 → 에이전트 → 반복 → 조건이야. "
-                     "단계마다 코드로 문을 열면 내가 들은 이상한 '신호 기록'을 하나씩 알려 줄게."],
+                     "§7북쪽 무지개 길로 나가면 구역 1 '새싹 정원'이야. 방을 열 때마다 내가 들은 이상한 '신호 기록'을 "
+                     "하나씩 알려 줄게. 방을 풀면 그 방 벽에 색이 돌아와!"],
     )
     E.build_system(cfg)
+    lobby_hint = ("execute if score cur fx matches 1.. run title @a[x=-7,y=0,z=-7,dx=14,dy=4,dz=14] actionbar "
+                  "§b다이아몬드 발판§r을 밟으면 마지막으로 열던 방으로 가!")
+    E.fn("sys/goals").add(lobby_hint)
     E.build_guides(E.W.rooms)
     out = E.write_world(dict(
         slug="training", bp_name="coding_escape_training", pack_title="코딩 탈출 작전 · 연구원 훈련소 v" + VERSION,
@@ -658,14 +896,13 @@ def main():
         version=VERSION, world_name=WORLD_NAME, spawn=SPAWN, seed=20261212, npcs=npcs(), npc_text=NPC_TEXT,
         education={"codebuilder": {"defaulturi": GUIDE_BASE + GUIDE_START, "canResize": True}},
         file_base=f"코딩탈출작전_훈련소_v{VERSION}"))
-    out.update(rooms_by_track=rooms_by_track, gates=gates, ends=ends)
+    out.update(path_rooms=rooms, plazas=plazas, hall=hall, badge_spot=dict(BADGE_SPOT), license_spot=LICENSE_SPOT,
+               pass_spot=PASS_SPOT)
     return out
 
 
 if __name__ == "__main__":
     o = main()
     n = sum(len(f.lines) for f in o["funcs"].values())
-    print(f"방 {len(o['rooms'])}개, 함수 {len(o['funcs'])}개, 명령 {n}줄")
-    for t, along in o["ends"].items():
-        print(f"트랙 {t} 끝 {along}")
+    print(f"방 {len(o['rooms'])}개, 함수 {len(o['funcs'])}개, 명령 {n}줄, 끝 홀 along {o['hall'].end}")
     print(o["mcworld"])
