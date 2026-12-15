@@ -1156,6 +1156,25 @@ class TrainingWorld(WorldChecks, unittest.TestCase):
             self.assertTrue(url.startswith(prefix), url)
             self.assertIn(url[len(prefix):] + ".md", pxt["files"])
 
+    def test_guide_text_is_short(self):
+        """초1~4가 읽는 글: 줄마다 한 문단(마크다운이 줄을 붙이지 않게), 한 문단은 45자 이하, 미션 첫 화면은 7줄 이하."""
+        def visible(t):
+            return re.sub(r"``\|\|\w+:([^|]+)\|\|``", r"\1", t).replace("**", "")
+        paths = [training.GUIDE_START] + [training.guide_path(r) for r in self.guide_rooms()]
+        for path in paths:
+            with open(os.path.join(GUIDE_REPO, path + ".md"), encoding="utf-8") as fp:
+                lines = re.sub(r"```.*?```", "", fp.read(), flags=re.S).split("\n")
+            for i, line in enumerate(lines):
+                if not line.strip() or line.startswith(("#", "~hint")) or line == "hint~":
+                    continue
+                self.assertLessEqual(len(visible(line)), 45, f"{path}: 문단이 김 '{line}'")
+                nxt = lines[i + 1] if i + 1 < len(lines) else ""
+                if not re.match(r"\d+\. ", line):
+                    self.assertFalse(nxt.strip(), f"{path}: 줄이 앞 줄에 붙어 버림 '{line}'")
+        for rid, spec in guides.ROOMS.items():
+            if rid not in guides.HANDWRITTEN:
+                self.assertLessEqual(len(spec["dialog"]), 7, f"{rid}: 미션 첫 화면이 김")
+
     def test_guide_hints_hide_answers(self):
         """튜토리얼 꼴 검사, 그리고 힌트 코드에 정답을 그대로 쓰지 않았는지."""
         handwritten = {"1-1": ["pos(3, -1, 2)"],
