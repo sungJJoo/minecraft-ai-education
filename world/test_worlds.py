@@ -135,8 +135,8 @@ class Sim:
         kind = sel[:2]
         if kind == "@e":
             return []  # NPC는 흉내 내지 않는다
-        assert kind in ("@a", "@p"), sel
-        found = list(self.players)
+        assert kind in ("@a", "@p", "@s"), sel
+        found = ([ex] if ex else []) if kind == "@s" else list(self.players)
         if "[" in sel:
             args = split_args(sel[sel.index("[") + 1:sel.rindex("]")])
             kv = {}
@@ -674,7 +674,7 @@ def out_world_name(name):
 
 class TrainingWorld(WorldChecks, unittest.TestCase):
     NAME = "training"
-    VERSION = [0, 7, 1]
+    VERSION = [0, 7, 2]
     TICK_ROOTS = ["sys/tick", "sys/guide_tick", "deco/bands"] + [f"deco/z{k}" for k in range(1, 11)] + ["hint/pads"]
 
     def room(self, rid):
@@ -682,6 +682,11 @@ class TrainingWorld(WorldChecks, unittest.TestCase):
 
     def at(self, sim, p, r):
         p["pos"] = [r.pad[0] + 0.5, 1.0, r.pad[1] + 0.5]
+
+    def reach(self, sim, r):
+        """r 앞 방을 모두 푼 것으로(점수만). 안 그러면 '앞 방 건너뛰기'로 보고 되돌린다(v0.7.2)."""
+        for prev in self.rooms[:self.rooms.index(r)]:
+            sim.scores[(prev.key, "fx")] = 1
 
     # 한 길 (v0.7)
     def test_one_path_mixes_concepts(self):
@@ -717,6 +722,8 @@ class TrainingWorld(WorldChecks, unittest.TestCase):
             self.assertEqual(sim.get(x, 2, z), wall, f"{r.rid}: 구역 벽 색")
             self.assertEqual(sim.get(x, E.TOP, z), training.PRE_BAND)
         p = sim.add_player(0, 1, 5, tags=("fx_intro",))
+        self.reach(sim, self.rooms[-1])
+        sim.scores[(self.rooms[-1].key, "fx")] = 1
         for pz in self.out["plazas"]:
             x, z = pz.cell(2, 0)
             p["pos"] = [x + 0.5, 1.0, z + 0.5]
@@ -853,6 +860,7 @@ class TrainingWorld(WorldChecks, unittest.TestCase):
         sim = self.fresh()
         for r in self.rooms:
             x, z = r.w(1, 0)
+            self.reach(sim, r)
             p = sim.add_player(x, 1, z, tags=("fx_intro",))
             sim.tick(1)
             self.assertEqual(Sim.cell(p)[::2], r.pad, f"{r.rid}: 들어왔는데 금 발판으로 안 옮겨짐")
@@ -875,6 +883,7 @@ class TrainingWorld(WorldChecks, unittest.TestCase):
         for r in (self.rooms[0], self.rooms[17], self.rooms[-1], self.room("3-2")):
             with self.subTest(room=r.rid):
                 sim = self.fresh()
+                self.reach(sim, r)
                 p = sim.add_player(r.pad[0], 1, r.pad[1], tags=("fx_intro",))
                 sim.tick(41)
                 self.assertNotIn(hint, self.bars(sim), "발판 위인데 안내가 뜸")
@@ -898,6 +907,7 @@ class TrainingWorld(WorldChecks, unittest.TestCase):
             return [e[2] for e in sim.log if e[0] == "particle"]
         for r in self.rooms:
             sim = self.fresh()
+            self.reach(sim, r)
             p = sim.add_player(r.pad[0], 1, r.pad[1], tags=("fx_intro",))
             sim.tick(11)
             self.assertEqual(sparks(sim), [], f"{r.rid}: 발판 위인데 반짝임")
@@ -946,6 +956,104 @@ class TrainingWorld(WorldChecks, unittest.TestCase):
             sim.run(f"r/{r.key}/tick")
         self.assertEqual(Sim.cell(q)[::2], r.safe[0])
 
+    # 순간이동으로 밖·앞 방 가기, 손으로 블록 놓기 (v0.7.2)
+    def backs(self, sim):
+        return [e for e in sim.log if e == ("title", 1, "title §c삐빅!")]
+
+    def test_teleport_out_goes_back(self):
+        """건물 밖(옆·위·남쪽·아래), 바닥 밑으로 순간이동하면 하던 방 금 발판으로 돌아온다."""
+        r = self.rooms[0]
+        hall_z = training.xz(self.out["hall"].end, 0)[1]
+        for (x, y, z) in ((12, 1, -25), (-20, 1, -25), (0, 8, -25), (0, 30, 0), (0, 1, 20), (0, -3, 0),
+                          (0, -3, -25), (0, 1, hall_z - 5), (0, -70, -25)):
+            with self.subTest(to=(x, y, z)):
+                sim = self.fresh()
+                p = sim.add_player(r.pad[0], 1, r.pad[1], tags=("fx_intro", f"fx_in_{r.key}"))
+                sim.tick(1)
+                p["pos"] = [x + 0.5, float(y), z + 0.5]
+                sim.tick(1)
+                self.assertEqual(Sim.cell(p), (r.pad[0], 1, r.pad[1]), "되돌아오지 않음")
+                self.assertEqual(len(self.backs(sim)), 1, "'삐빅' 안내가 한 번이 아님")
+
+    def test_skip_ahead_goes_back(self):
+        """안 푼 방 너머(앞 방)로 가면 안 푼 첫 방으로. 건너뛴 방의 가이드·입장은 실행되지 않는다."""
+        sim = self.fresh()
+        r5 = self.rooms[4]
+        self.reach(sim, r5)
+        p = sim.add_player(r5.pad[0], 1, r5.pad[1], tags=("fx_intro",))
+        sim.tick(1)
+        for far in (self.rooms[5], self.rooms[20], self.rooms[-1]):
+            with self.subTest(to=far.rid):
+                sim.log.clear()
+                p["pos"] = [far.pad[0] + 0.5, 1.0, far.pad[1] + 0.5]
+                sim.tick(2)
+                self.assertEqual(Sim.cell(p)[::2], r5.pad, "안 푼 방을 건너뛰었는데 그대로")
+                self.assertNotIn(f"fx_in_{far.key}", p["tags"], "건너뛴 방에 들어온 것으로 됨")
+                self.assertFalse([e for e in sim.log if e[0] == "codebuilder"], "건너뛴 방 가이드가 열림")
+        # 문 바로 너머 복도도 안 된다
+        x, z = r5.w(r5.L + 2, 0)
+        p["pos"] = [x + 0.5, 1.0, z + 0.5]
+        sim.tick(1)
+        self.assertEqual(Sim.cell(p)[::2], r5.pad, "문 너머 복도")
+        # 푼 방·로비로 돌아가는 건 괜찮다
+        for (x, z) in (self.rooms[1].pad, (0, 5), self.rooms[3].w(1, 0)):
+            p["pos"] = [x + 0.5, 1.0, z + 0.5]
+            sim.tick(2)
+            self.assertEqual(Sim.cell(p)[::2], (x, z), f"푼 쪽 ({x}, {z})에서 되돌려짐")
+        # 방을 풀면 다음 방으로 가도 된다
+        sim.scores[(r5.key, "fx")] = 1
+        r6 = self.rooms[5]
+        p["pos"] = [r6.pad[0] + 0.5, 1.0, r6.pad[1] + 0.5]
+        sim.tick(2)
+        self.assertEqual(Sim.cell(p)[::2], r6.pad)
+
+    def test_teacher_can_go_anywhere(self):
+        sim = self.fresh()
+        t = sim.add_player(0, 1, 5, tags=("fx_intro", "teacher"))
+        far = self.rooms[-1]
+        for (x, y, z) in ((far.pad[0], 1, far.pad[1]), (30, 20, -100), (0, -3, 0)):
+            t["pos"] = [x + 0.5, float(y), z + 0.5]
+            sim.tick(1)
+            self.assertEqual(Sim.cell(t), (x, y, z))
+        self.assertEqual(self.backs(sim), [])
+
+    def test_pit_and_keyhole_are_not_outside(self):
+        """구덩이에 빠지면 예전처럼 그 방 금 발판으로(삐빅 없이), 열쇠 구멍에 발이 빠진 건 그대로."""
+        for rid in ("4-1", "4-2", "1-8", "4-10"):
+            with self.subTest(room=rid):
+                r = self.room(rid)
+                sim = self.fresh()
+                self.reach(sim, r)
+                x, z = sorted(r.pit_cells)[0]
+                p = sim.add_player(x, -2, z, tags=("fx_intro", f"fx_in_{r.key}"))
+                sim.tick(1)
+                self.assertEqual(Sim.cell(p)[::2], r.pad)
+                self.assertEqual(self.backs(sim), [], "구덩이인데 '삐빅'")
+        r = self.rooms[0]
+        sim = self.fresh()
+        x, z = sorted(r.allowed)[0]
+        p = sim.add_player(x, 0, z, tags=("fx_intro", f"fx_in_{r.key}"))
+        sim.tick(2)
+        self.assertEqual(Sim.cell(p), (x, 0, z), "열쇠 구멍에 선 아이가 끌려감")
+
+    def test_every_walkable_spot_is_inside(self):
+        """걸어서 갈 수 있는 모든 자리(모두 연 상태, 처음 상태)에서 되돌려지지 않는다."""
+        for opened in (True, False):
+            sim = self.fresh()
+            if opened:
+                self.open_everything(sim)
+            spots = sorted(flood(sim, [(0, 1, 5)], area_boxes(self.funcs)))
+            ps = [sim.add_player(x, y, z, tags=("fx_intro",)) for (x, y, z) in spots]
+            sim.run("sys/bounds")
+            moved = [s for s, p in zip(spots, ps) if Sim.cell(p) != s]
+            self.assertEqual(moved, [], f"{'모두 연' if opened else '처음'} 상태에서 되돌려진 자리")
+            self.assertGreater(len(spots), 100)
+
+    def test_bounds_before_rooms(self):
+        play = self.funcs["sys/play"]
+        first_room = next(i for i, l in enumerate(play) if l.startswith("function r/"))
+        self.assertLess(play.index("function sys/bounds"), first_room, "되돌리기가 방 틱보다 늦음")
+
     # 코드 빌더 가이드와 목표 한 줄 (v0.6: 40개 방 모두)
     def guide_rooms(self):
         return [r for r in self.rooms if r.guide]
@@ -982,6 +1090,7 @@ class TrainingWorld(WorldChecks, unittest.TestCase):
         self.assertEqual(opened(), [], "로비에서 가이드가 열림")
         for r in self.guide_rooms():
             n = len(opened())
+            self.reach(sim, r)
             p["pos"] = [r.pad[0] + 0.5, 1.0, r.pad[1] + 0.5]
             sim.tick(1)
             self.assertEqual(opened()[n:], [("codebuilder", 0, r.guide)], r.rid)
@@ -1001,6 +1110,7 @@ class TrainingWorld(WorldChecks, unittest.TestCase):
         for r in self.guide_rooms():
             with self.subTest(room=r.rid):
                 sim = self.fresh()
+                self.reach(sim, r)
                 p = sim.add_player(r.pad[0], 1, r.pad[1], tags=("fx_intro",))  # 첫 인사는 이미 본 아이
                 sim.tick(1)
                 chat = [e[2] for e in sim.log if e[0] == "tellraw" and e[1]]

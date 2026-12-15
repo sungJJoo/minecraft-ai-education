@@ -5,7 +5,7 @@ import engine as E
 import guides
 from engine import agent_room, grid_room, rel, tp_room, vec, world_xz
 
-VERSION = "0.7.1"
+VERSION = "0.7.2"
 WORLD_NAME = "코딩 탈출 작전 - 연구원 훈련소 v" + VERSION
 SPAWN = (0, 1, 5)
 SPAWN_YAW = 180
@@ -665,6 +665,33 @@ def add_continue(rooms, end_xz):
         j.tellraw("@s", f"§7앞 방을 모두 열었어. {r.label}부터 시작해.")
 
 
+def add_bounds(rooms, hall):
+    """순간이동으로 건물 밖·바닥 아래·안 푼 방 너머로 간 아이를 하던 방 금 발판으로 되돌린다(선생님 빼고).
+    sys/play에서 방 틱보다 먼저 불러야 한다: 늦으면 건너뛴 방의 '들어옴'(가이드 열기)이 먼저 실행된다."""
+    _, zn = xz(hall.end, 0)
+    inside = E.box_sel(-8, 0, zn, 8, E.TOP, 8)  # 발 높이 0(열쇠 구멍)~TOP
+    pits = []
+    for r in rooms:  # 구덩이에 빠진 아이는 그 방 틱이 금 발판으로 돌려보낸다
+        cells = getattr(r, "pit_cells", None)
+        if cells:
+            xs, zs = [c[0] for c in cells], [c[1] for c in cells]
+            pits.append(E.box_sel(min(xs), -4, min(zs), max(xs), -1, max(zs)))
+    b = E.fn("sys/bounds")
+    b.comment("건물 상자 밖이나 바닥 아래(구덩이 빼고)면 되돌리기")
+    b.add("execute as @a[tag=!teacher] unless entity @s[" + inside + "] "
+          + "".join(f"unless entity @s[{p}] " for p in pits) + "run function sys/back")
+    b.comment("안 푼 방이 있으면 그 방 출구 벽 너머(북쪽)는 못 간다")
+    for r in rooms:
+        _, z_exit = r.w(r.L + 1, 0)
+        ahead = E.box_sel(-8, -4, zn, 8, E.TOP, z_exit - 1)
+        b.add(f"execute if score {r.key} fx matches 0 as @a[tag=!teacher,{ahead}] run function sys/back")
+    back = E.fn("sys/back")
+    back.add("title @s title §c삐빅!")
+    back.add("title @s subtitle §f거기는 못 가. 하던 방으로 돌아가자")
+    back.add("playsound note.bass @s")
+    back.add("function sys/continue")
+
+
 # ---------------------------------------------------------------- 꾸미기 (따로 도는 틱 함수: 실패해도 본 월드는 그대로)
 
 def bed(f, pz, b1, a1, b2, a2, y, block):
@@ -875,7 +902,9 @@ def main():
         x2, z2 = xz(a1, 12)
         areas.append((f"fx_path{i + 1}", x1, z1, x2, z2))
 
-    play = [f"execute as @a[x=-7,y=0,z=-7,dx=14,dy=4,dz=14] at @s if block ~ ~-1 ~ {CONTINUE_PAD} run function sys/continue"]
+    add_bounds(rooms, hall)
+    play = ["function sys/bounds",
+            f"execute as @a[x=-7,y=0,z=-7,dx=14,dy=4,dz=14] at @s if block ~ ~-1 ~ {CONTINUE_PAD} run function sys/continue"]
     for pz in plazas + [hall]:
         play.append(f"execute as @a[{pz.volume()},tag=!fx_z{pz.k}] run function sys/zone{pz.k}")
         zf = E.fn(f"sys/zone{pz.k}")
