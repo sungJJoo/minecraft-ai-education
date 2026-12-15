@@ -904,6 +904,7 @@ def main():
 
     add_bounds(rooms, hall)
     play = ["function sys/bounds",
+            "clear @a[tag=!teacher]",  # 아이는 아이템이 필요 없다: 에이전트한테 받은 블록을 손으로 놓지 못하게
             f"execute as @a[x=-7,y=0,z=-7,dx=14,dy=4,dz=14] at @s if block ~ ~-1 ~ {CONTINUE_PAD} run function sys/continue"]
     for pz in plazas + [hall]:
         play.append(f"execute as @a[{pz.volume()},tag=!fx_z{pz.k}] run function sys/zone{pz.k}")
