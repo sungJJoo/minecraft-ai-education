@@ -33,7 +33,7 @@ DECO_BLOCKS = {
     "pearlescent_froglight", "sandstone", "orange_glazed_terracotta", "snow", "packed_ice", "blue_ice", "lantern",
     "brown_mushroom_block", "red_mushroom_block", "shroomlight", "end_rod",
 }
-IGNORED = {"playsound", "gamerule", "time", "weather", "setworldspawn", "kill", "summon", "dialogue", "tickingarea"}
+IGNORED = {"playsound", "gamerule", "time", "weather", "setworldspawn", "kill", "summon", "dialogue", "tickingarea", "clear"}
 
 _BUILT = {}
 GUIDE_REPO = guides.REPO
@@ -1049,10 +1049,11 @@ class TrainingWorld(WorldChecks, unittest.TestCase):
             self.assertEqual(moved, [], f"{'모두 연' if opened else '처음'} 상태에서 되돌려진 자리")
             self.assertGreater(len(spots), 100)
 
-    def test_bounds_before_rooms(self):
+    def test_bounds_before_rooms_and_clear_items(self):
         play = self.funcs["sys/play"]
         first_room = next(i for i, l in enumerate(play) if l.startswith("function r/"))
         self.assertLess(play.index("function sys/bounds"), first_room, "되돌리기가 방 틱보다 늦음")
+        self.assertIn("clear @a[tag=!teacher]", play, "아이 인벤토리를 비우지 않음")
 
     # 코드 빌더 가이드와 목표 한 줄 (v0.6: 40개 방 모두)
     def guide_rooms(self):
