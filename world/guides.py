@@ -1,12 +1,15 @@
 # 훈련소 40개 방의 코드 빌더 가이드(MakeCode 튜토리얼 마크다운)와 화면 아래 목표 한 줄을 정하고, 가이드 저장소에 쓴다
 import json
 import os
+import re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # 이 폴더(world/)가 가이드 저장소 안에 있으면 그 위가 저장소, 아니면 옆의 minecraft-ai-education 폴더
 REPO = (os.path.join(HERE, "..") if os.path.exists(os.path.join(HERE, "..", "pxt.json"))
         else os.path.join(HERE, "..", "minecraft-ai-education"))
-HANDWRITTEN = {"1-1", "2-1", "4-1"}  # 손으로 쓴 시범 가이드(training/r11.md 등)는 덮어쓰지 않는다
+HANDWRITTEN = {"1-1", "2-1", "4-1"}  # 손으로 쓴 시범 가이드. 원본은 world/handwritten/r11.md 등
+HAND_DIR = os.path.join(HERE, "handwritten")
+PLAIN_DIR, HINT_DIR = "training", "hint"  # 기본 가이드(전구 힌트 없음), 힌트판(전구 힌트 있음, 선생님이 열어 줌)
 
 PREP = {  # 에이전트 준비 블록: 슬롯 1에 재료, 내 자리로 부르기
     "red": "agent.setItem(REDSTONE_BLOCK, 64, 1)",
@@ -520,22 +523,82 @@ def render(rid, label, title, stars, concept):
     return "\n".join(out)
 
 
+VISIBLE = re.compile(r"agent\.setItem\(.*\)|agent\.teleportToPlayer\(\)")  # 기본 가이드에도 남기는 준비 블록
+HINT_NOTE = "선생님이 열어 준 **힌트판**이야.\n\n단계마다 전구를 누르면 코드 예시가 보여."
+HELP_LINE = "그래도 막히면 선생님께 **연구원 답지**를 부탁해."
+
+
+def prep_only(code):
+    """이벤트 블록 안쪽이 에이전트 준비(재료 주기, 내 옆으로 부르기)뿐인지. 정답이 아니라서 기본 가이드에도 보여 준다."""
+    inner = [l.strip() for l in code.split("\n")[1:-1] if l.strip()]
+    return bool(inner) and all(VISIBLE.fullmatch(l) for l in inner)
+
+
+def plain(md):
+    """기본 가이드: 정답 꼴이 보이는 전구 힌트를 뺀다.
+    MakeCode는 단계 안 첫 코드 칸부터를 전구 힌트로 쓰고, ghost 칸은 힌트에서 빼되 도구 상자에는 블록을 넣는다.
+    그래서 준비 단계 말고는 blocks 칸을 ghost로 바꾸고, 그 단계의 '전구 힌트' 문장을 지운다."""
+    parts = re.split(r"(?m)^(?=## )", md)
+    out = []
+    for part in parts:
+        shown = False
+
+        def swap(m):
+            nonlocal shown
+            if prep_only(m.group(1)):
+                shown = True
+                return m.group(0)
+            return "```ghost\n" + m.group(1) + "\n```"
+        part = re.sub(r"```blocks\n(.*?)\n```", swap, part, flags=re.S)
+        if part.startswith("## ") and not shown:
+            lines = []
+            for line in part.split("\n"):
+                if "전구" in line:
+                    keep, drop = [], False
+                    for x in re.split(r"(?<=[.!?]) ", line):  # '전구 힌트는 예시야. 방에 맞게 바꿔.'는 두 문장 다 뺀다
+                        drop = "전구" in x or (drop and "바꿔" in x)
+                        if not drop:
+                            keep.append(x)
+                    line = " ".join(keep)
+                    if not line:
+                        if lines and not lines[-1].strip():
+                            lines.pop()
+                        continue
+                lines.append(line)
+            part = "\n".join(lines)
+        out.append(part)
+    md = "".join(out)
+    return md.replace("\nhint~", "\n" + HELP_LINE + "\n\nhint~")
+
+
+def hinted(md):
+    """힌트판: 원본 그대로에 제목 꼬리표와 첫 화면 안내 두 줄을 붙인다."""
+    head, rest = md.split("\n", 1)
+    md = head + " (힌트판)\n" + rest
+    return re.sub(r"(## 미션 @showdialog\n\n\*\*[^\n]+\n)", lambda m: m.group(1) + "\n" + HINT_NOTE + "\n", md, count=1)
+
+
 def write_all(rooms, tracks):
-    """가이드 마크다운과 pxt.json files 목록을 쓴다(한 길 순서). 돌려주는 값: {rid: 저장소 경로(.md 뺌)}."""
+    """기본 가이드(training/)와 힌트판(hint/) 마크다운, pxt.json files 목록을 쓴다(한 길 순서).
+    돌려주는 값: {rid: 기본 가이드 저장소 경로(.md 뺌)}."""
     paths = {}
     for r in rooms:
-        path = f"training/{r.key}"
-        paths[r.rid] = path
         if r.rid in HANDWRITTEN:
-            continue
-        md = render(r.rid, r.label, r.title, r.stars, tracks[r.concept]["short"])
-        with open(os.path.join(REPO, path + ".md"), "w", encoding="utf-8") as fp:
-            fp.write(md)
+            with open(os.path.join(HAND_DIR, r.key + ".md"), encoding="utf-8") as fp:
+                md = fp.read()
+        else:
+            md = render(r.rid, r.label, r.title, r.stars, tracks[r.concept]["short"])
+        for folder, text in ((PLAIN_DIR, plain(md)), (HINT_DIR, hinted(md))):
+            os.makedirs(os.path.join(REPO, folder), exist_ok=True)
+            with open(os.path.join(REPO, folder, r.key + ".md"), "w", encoding="utf-8") as fp:
+                fp.write(text)
+        paths[r.rid] = f"{PLAIN_DIR}/{r.key}"
     write_readme(rooms, tracks)
     pxt_path = os.path.join(REPO, "pxt.json")
     with open(pxt_path, encoding="utf-8") as fp:
         pxt = json.load(fp)
-    pxt["files"] = ["README.md", "training/start.md"] + [p + ".md" for p in paths.values()]
+    pxt["files"] = (["README.md", "training/start.md"] + [p + ".md" for p in paths.values()]
+                    + [f"{HINT_DIR}/{r.key}.md" for r in rooms])
     with open(pxt_path, "w", encoding="utf-8") as fp:
         json.dump(pxt, fp, ensure_ascii=False, indent=4)
         fp.write("\n")
@@ -552,20 +615,28 @@ README = """# 코딩 탈출 작전 코드 빌더 가이드
 훈련소는 로비에서 북쪽으로 이어진 한 길입니다. 4개 방씩 10개 구역이고, 구역마다 좌표 → 에이전트 → 반복 → 조건 방이 하나씩 있습니다.
 시작 안내 '연구원 수첩'은 training/start.md(C 키 기본 화면)입니다.
 
-| 방 | 구역 | 개념 | 이름 | 파일 |
-|---|---|---|---|---|
+| 방 | 구역 | 개념 | 이름 | 기본 가이드 | 힌트판 |
+|---|---|---|---|---|---|
 {rows}
 
 파일 이름은 처음 만들 때의 개념별 번호입니다(개념 번호 1 좌표, 2 에이전트, 3 조건, 4 반복 + 단계). 예: r210.md = 에이전트 10단계.
-start, r11, r21, r41은 손으로 썼고, 나머지는 월드 생성기(guides.py)가 방마다 적은 짧은 미션 글(dialog)로 만듭니다. 이 README도 생성기가 씁니다.
-각 가이드 첫 화면이 그 방 미션이고, 힌트 코드의 숫자는 예시입니다(정답을 그대로 보여 주지 않음).
+start, r11, r21, r41은 손으로 썼고(원본 world/handwritten/), 나머지는 월드 생성기(guides.py)가 방마다 적은 짧은 미션 글(dialog)로 만듭니다. 이 README도 생성기가 씁니다.
+각 가이드 첫 화면이 그 방 미션입니다.
+
+방마다 가이드가 두 가지입니다.
+
+- 기본 가이드(training/): 방에 들어가면 열립니다. 전구 힌트(코드 예시)가 없고, 에이전트 준비 단계만 전구로 보여 줍니다. 도구 상자 블록은 힌트판과 같습니다(ghost 칸).
+- 힌트판(hint/): 선생님이 그 아이 노트북에서 `/function guide/hint`를 치면 지금 방의 힌트판이 열립니다. 단계마다 전구로 코드 예시를 보여 줍니다. 예시의 숫자는 정답과 다릅니다.
+
+정답 블록 그림은 인쇄용 '연구원 답지'(방마다 한 장)와 '전체 답지'(선생님용)에 있습니다. `cd world && python3 answer_sheet.py`로 만듭니다.
 
 ## 폴더
 
 | 폴더 | 내용 |
 |---|---|
-| training/ | 코드 빌더 가이드(이 README의 목록) |
-| world/ | 월드 생성기 소스와 검사. `cd world && python3 training.py`(훈련소), `python3 final.py`(최종 탈출), `python3 guides.py`(가이드와 이 README 다시 쓰기), `python3 test_worlds.py`(검사), `python3 worksheet.py`(활동지) |
+| training/ | 기본 코드 빌더 가이드(이 README의 목록) |
+| hint/ | 힌트판 가이드(전구 힌트 있음, 선생님이 열어 줌) |
+| world/ | 월드 생성기 소스와 검사. `cd world && python3 training.py`(훈련소), `python3 final.py`(최종 탈출), `python3 guides.py`(가이드와 이 README 다시 쓰기), `python3 test_worlds.py`(검사), `python3 worksheet.py`(활동지), `python3 answer_sheet.py`(답지) |
 | worlds/ | 지금 쓰는 월드 파일(.mcworld)과 명령어팩(.mcpack) |
 | worksheet/ | 인쇄용 활동지 시안(HTML, A4 PDF) |
 
@@ -582,6 +653,7 @@ https://minecraft.makecode.com/#tutorial:https://github.com/sungJJoo/minecraft-a
 
 ## 고칠 때
 
+- 가이드 글은 생성기(guides.py, world/handwritten/)에서 고칩니다. training/과 hint/는 생성기가 다시 씁니다.
 - 힌트 코드에는 예시 숫자만 넣고, 정답 숫자를 그대로 쓰지 않습니다.
 - 글은 초1~4가 읽습니다. 한 줄에 한 가지, 한 문단 45자 이하, 줄 사이는 빈 줄로 띄웁니다(검사가 확인).
 - 방은 모두 북쪽(-z)을 봅니다. 순간이동 예시의 '앞으로'는 (~0, ~0, ~-n)입니다.
@@ -591,7 +663,8 @@ https://minecraft.makecode.com/#tutorial:https://github.com/sungJJoo/minecraft-a
 
 
 def write_readme(rooms, tracks):
-    rows = "\n".join(f"| {r.n} | {r.zone} | {tracks[r.concept]['short']} | {r.title} | training/{r.key}.md |" for r in rooms)
+    rows = "\n".join(f"| {r.n} | {r.zone} | {tracks[r.concept]['short']} | {r.title} | {PLAIN_DIR}/{r.key}.md "
+                     f"| {HINT_DIR}/{r.key}.md |" for r in rooms)
     with open(os.path.join(REPO, "README.md"), "w", encoding="utf-8") as fp:
         fp.write(README.replace("{rows}", rows))
 

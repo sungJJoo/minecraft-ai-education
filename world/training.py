@@ -5,7 +5,7 @@ import engine as E
 import guides
 from engine import agent_room, grid_room, rel, tp_room, vec, world_xz
 
-VERSION = "0.7.2"
+VERSION = "0.7.3"
 WORLD_NAME = "코딩 탈출 작전 - 연구원 훈련소 v" + VERSION
 SPAWN = (0, 1, 5)
 SPAWN_YAW = 180
@@ -830,7 +830,12 @@ def add_pad_hints(rooms):
 
 
 def guide_path(r):
-    return f"training/{r.key}"
+    return f"{guides.PLAIN_DIR}/{r.key}"
+
+
+def hint_path(r):
+    """힌트판(전구 힌트 있음). 선생님이 /function guide/hint로 그 아이에게만 연다."""
+    return f"{guides.HINT_DIR}/{r.key}"
 
 
 def main():
@@ -870,6 +875,7 @@ def main():
     add_progress(rooms)
     for r in rooms:  # 모든 방에 가이드(training/<방>.md)와 화면 아래 목표 한 줄
         r.guide = GUIDE_BASE + guide_path(r)
+        r.hint_guide = GUIDE_BASE + hint_path(r)
         r.goal = guides.ROOMS[r.rid]["goal"]
         # 안 푼 방에 처음 들어오면 금 발판(코드를 실행할 자리)으로 옮긴다
         px, pz = r.pad

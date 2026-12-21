@@ -267,6 +267,7 @@ class Room:
         self.open_subtitle = "다음 문이 열렸어"
         self.player_goal = None
         self.guide = None  # 코드 빌더 가이드 주소(있으면 build_guides가 연결)
+        self.hint_guide = None  # 힌트판 주소(강사가 guide/hint로 연다)
         self.goal = None  # 화면 아래(액션바)에 띄울 목표 한 줄
         self.interior = {self.w(b, a) for b in range(1, length + 1) for a in range(-half, half + 1)}
         self.local = {self.w(b, a): (b, a) for b in range(0, length + 2) for a in range(-half - 1, half + 2)}
@@ -756,6 +757,14 @@ def build_guides(rooms):
         gt.add(f"execute if score built fx matches 1 as @a[{r.volume()},tag=!fx_g_{k}] run function guide/{k}")
         again.add(f"tag @s remove fx_g_{k}")
     again.tellraw("@s", "§7가이드 기록을 지웠어. 가이드 방에 다시 들어가면 가이드가 열려.")
+    hinted = [r for r in rooms if r.guide and r.hint_guide]
+    if not hinted:
+        return
+    hint = fn("guide/hint")
+    hint.comment("강사용: 이 명령을 친 사람이 서 있는 방의 힌트판(전구 힌트 있음)을 연다. 다음 방에 가면 다시 기본 가이드")
+    for r in hinted:
+        hint.add(f"execute as @s[{r.volume()}] run codebuilder navigate @s true {r.hint_guide}")
+    hint.tellraw("@s", "§7방 안에 서 있으면 그 방 힌트판이 열려. 단계마다 전구를 누르면 코드 예시가 보여.")
 
 
 def write_dialogue(bp_dir, npcs, texts):

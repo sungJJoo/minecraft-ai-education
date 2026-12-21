@@ -674,7 +674,7 @@ def out_world_name(name):
 
 class TrainingWorld(WorldChecks, unittest.TestCase):
     NAME = "training"
-    VERSION = [0, 7, 2]
+    VERSION = [0, 7, 3]
     TICK_ROOTS = ["sys/tick", "sys/guide_tick", "deco/bands"] + [f"deco/z{k}" for k in range(1, 11)] + ["hint/pads"]
 
     def room(self, rid):
@@ -1152,7 +1152,7 @@ class TrainingWorld(WorldChecks, unittest.TestCase):
             self.assertTrue(os.path.exists(os.path.join(GUIDE_REPO, f)), f"pxt.json에 있는데 파일 없음: {f}")
         prefix = ("https://minecraft.makecode.com/?ipc=1&lockedEditor=1&inGame=1"
                   "#tutorial:https://github.com/sungJJoo/minecraft-ai-education/")
-        for url in [start] + [r.guide for r in self.guide_rooms()]:
+        for url in [start] + [r.guide for r in self.guide_rooms()] + [r.hint_guide for r in self.guide_rooms()]:
             self.assertTrue(url.startswith(prefix), url)
             self.assertIn(url[len(prefix):] + ".md", pxt["files"])
 
@@ -1160,7 +1160,8 @@ class TrainingWorld(WorldChecks, unittest.TestCase):
         """초1~4가 읽는 글: 줄마다 한 문단(마크다운이 줄을 붙이지 않게), 한 문단은 45자 이하, 미션 첫 화면은 7줄 이하."""
         def visible(t):
             return re.sub(r"``\|\|\w+:([^|]+)\|\|``", r"\1", t).replace("**", "")
-        paths = [training.GUIDE_START] + [training.guide_path(r) for r in self.guide_rooms()]
+        paths = ([training.GUIDE_START] + [training.guide_path(r) for r in self.guide_rooms()]
+                 + [training.hint_path(r) for r in self.guide_rooms()])
         for path in paths:
             with open(os.path.join(GUIDE_REPO, path + ".md"), encoding="utf-8") as fp:
                 lines = re.sub(r"```.*?```", "", fp.read(), flags=re.S).split("\n")
@@ -1181,13 +1182,15 @@ class TrainingWorld(WorldChecks, unittest.TestCase):
                        "2-1": ["agent.move(FORWARD, 4)", "agent.move(FORWARD, 3)", "TurnDirection.Right"],
                        "4-1": ["index < 5"]}
         self.assertEqual(set(guides.HANDWRITTEN), set(handwritten))
-        docs = [(training.GUIDE_START, None, [])]
+        docs = [(training.GUIDE_START, None, [], "start")]
         for r in self.guide_rooms():
             spec = guides.ROOMS[r.rid]
-            docs.append((training.guide_path(r), r, handwritten.get(r.rid) or spec["avoid"]))
+            avoid = handwritten.get(r.rid) or spec["avoid"]
+            docs.append((training.guide_path(r), r, avoid, "plain"))
+            docs.append((training.hint_path(r), r, avoid, "hint"))
             if r.rid not in handwritten:
                 self.assertTrue(spec["avoid"], f"{r.rid}: 정답 조각(avoid)이 비어 있음")
-        for path, r, avoid in docs:
+        for path, r, avoid, kind_of in docs:
             with open(os.path.join(GUIDE_REPO, path + ".md"), encoding="utf-8") as fp:
                 md = fp.read()
             self.assertTrue(md.startswith("# "), path)
@@ -1197,7 +1200,8 @@ class TrainingWorld(WorldChecks, unittest.TestCase):
             self.assertIn("▶", md, f"{path}: 실행 버튼 안내가 없음")
             self.assertNotIn("ESC", md, path)
             if r:
-                self.assertEqual(md.splitlines()[0], f"# {r.label} {r.title}", path)
+                tail = " (힌트판)" if kind_of == "hint" else ""
+                self.assertEqual(md.splitlines()[0], f"# {r.label} {r.title}{tail}", path)
                 self.assertIn(f"**{r.label} · {training.TRACKS[r.concept]['short']} · {r.title}**", md, path)
                 if r.rid == "1-4":  # 월드 좌표 정답은 방 자리에 따라 바뀐다
                     x, _, z = re.search(r"월드 좌표 (-?\d+), 0, (-?\d+)", r.answer).group(0, 1, 2)[1:] + (None,)
@@ -1212,12 +1216,57 @@ class TrainingWorld(WorldChecks, unittest.TestCase):
             event = re.findall(r'player\.(onChat\("[^"]+"|onTravelled\(WALK)', dict(blocks)["template"])
             self.assertEqual(len(event), 1, path)
             for kind, code in blocks:
-                self.assertIn(kind, ("template", "blocks"), path)
+                self.assertIn(kind, ("template", "blocks", "ghost"), path)
+                if kind_of != "plain":
+                    self.assertNotEqual(kind, "ghost", path)
+                elif kind == "blocks":  # 기본 가이드의 전구 힌트는 에이전트 준비 블록뿐
+                    self.assertTrue(guides.prep_only(code.strip()), f"{path}: 기본 가이드 전구 힌트에 준비 말고 다른 코드")
                 self.assertEqual(re.findall(r'player\.(onChat\("[^"]+"|onTravelled\(WALK)', code), event,
                                  f"{path}: 이벤트 블록이 다름")
                 self.assertEqual(code.count("{"), code.count("}"), f"{path}: 괄호가 안 맞음")
                 for a in avoid:
                     self.assertNotIn(a, code, f"{path}: 힌트에 정답 {a}")
+
+
+    def test_plain_guides_drop_bulb_but_keep_toolbox(self):
+        """기본 가이드: 전구 힌트(코드 예시)는 빼고, 도구 상자에 들어갈 블록은 힌트판과 똑같이(ghost 칸)."""
+        def snippets(md):
+            return [c for k, c in re.findall(r"```(\w+)\n(.*?)```", md, re.S) if k != "template"]
+        for r in self.guide_rooms():
+            with self.subTest(room=r.rid):
+                with open(os.path.join(GUIDE_REPO, training.guide_path(r) + ".md"), encoding="utf-8") as fp:
+                    plain = fp.read()
+                with open(os.path.join(GUIDE_REPO, training.hint_path(r) + ".md"), encoding="utf-8") as fp:
+                    hint = fp.read()
+                self.assertEqual(snippets(plain), snippets(hint), "도구 상자 블록이 힌트판과 다름")
+                if any(not guides.prep_only(c.strip()) for c in snippets(hint)):
+                    self.assertIn("```ghost", plain, "기본 가이드에 ghost 칸이 없음")
+                self.assertIn(guides.HELP_LINE, plain)
+                self.assertNotIn(guides.HELP_LINE, hint)
+                self.assertIn(guides.HINT_NOTE, hint)
+                for part in re.split(r"(?m)^(?=## )", plain):
+                    if "```blocks" not in part:
+                        self.assertNotIn("전구", part, f"전구 힌트가 없는 단계에 '전구' 글: {part[:30]}")
+                    self.assertNotRegex(part, r"(?m)^\s*\n\s*\n\s*\n", "빈 줄이 겹침")
+
+    def test_teacher_opens_hint_guide(self):
+        """guide/hint: 친 사람이 서 있는 방의 힌트판만 연다. 로비에서는 아무것도 안 연다."""
+        sim = self.fresh()
+        p = sim.add_player(0, 1, 5)
+        sim.tick(3)
+
+        def opened():
+            return [e for e in sim.log if e[0] == "codebuilder"]
+        n = len(opened())
+        sim.run("guide/hint", ex=p)
+        self.assertEqual(len(opened()), n, "로비에서 힌트판이 열림")
+        for r in self.guide_rooms():
+            self.reach(sim, r)
+            p["pos"] = [r.pad[0] + 0.5, 1.0, r.pad[1] + 0.5]
+            sim.tick(1)
+            n = len(opened())
+            sim.run("guide/hint", ex=p)
+            self.assertEqual(opened()[n:], [("codebuilder", 0, r.hint_guide)], r.rid)
 
 
 # ---------------------------------------------------------------- 최종 탈출
