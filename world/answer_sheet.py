@@ -168,7 +168,7 @@ def teacher_intro():
     <h2>전체 답지 <span class="nm">선생님용 · 40개 방</span></h2></div></header>
   <div class="win"><p class="wt">이렇게 써요</p><ol class="steps">
     <li>아이 화면의 코드 빌더 가이드에는 정답 코드가 없어요. 전구 힌트는 에이전트 준비 단계에만 있어요.</li>
-    <li>막힌 아이가 있으면 먼저 그 방 안에서 <code>/function guide/hint</code> → 그 아이만 전구 힌트(코드 예시)가 있는 <b>힌트판</b>이 열려요.</li>
+    <li>막힌 아이가 있으면 먼저 그 아이 노트북에서, 아이가 방 안에 서 있을 때 <code>/function guide/hint</code> → 단계마다 전구에 코드 예시가 있는 그 방 <b>힌트판</b>이 열려요.</li>
     <li>그래도 막히면 그 방의 <b>연구원 답지</b> 한 장만 잘라서 주고, 다 쓰면 돌려받아요.</li>
     <li>이 전체 답지는 아이에게 보여 주지 마세요.</li>
   </ol></div>
