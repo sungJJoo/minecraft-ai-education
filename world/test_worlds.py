@@ -580,6 +580,25 @@ class WorldChecks:
                     self.assertEqual(sim.scores.get((r.key, "fx")), 1, r.rid)
                     self.assertTrue(door_open(sim, r), f"{r.rid}: 문이 안 열림")
 
+    def test_rooms_open_without_glow_blocks(self):
+        """열쇠 구멍 밑 바다 랜턴은 표시일 뿐: 선생님이 부숴도 문은 열린다(사용자 시험 2026-12-21)."""
+        glow = E.W.style.key_glow
+        for r in self.rooms:
+            if not r.solutions:
+                continue
+            with self.subTest(room=r.rid):
+                sim = self.fresh()
+                for b in range(0, r.L + 2):
+                    for a in range(-r.hw - 1, r.hw + 2):
+                        x, z = r.w(b, a)
+                        for y in range(E.GUARD_Y + 1, E.CEIL + 1):
+                            if sim.get(x, y, z) == glow:
+                                sim.put(x, y, z, "air")
+                self.assertTrue(solve(sim, r), r.rid)
+                sim.run(f"r/{r.key}/tick")
+                self.assertEqual(sim.scores.get((r.key, "fx")), 1, r.rid)
+                self.assertTrue(door_open(sim, r), r.rid)
+
     def test_wrong_solutions_are_caught(self):
         for r in self.rooms:
             for ops in r.wrong_solutions:
