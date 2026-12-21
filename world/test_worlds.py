@@ -1334,6 +1334,17 @@ class TrainingWorld(WorldChecks, unittest.TestCase):
             for line in answers.ANSWERS[r.rid]["say"]:
                 self.assertEqual(line.split()[0], code[1], r.rid)
 
+    def test_answer_cards_draw_every_room(self):
+        """연구원 답지 카드가 40개 방 모두 그려지고, 블록 수만큼 블록 칸이 있다."""
+        import answer_sheet
+        for r in self.out["path_rooms"]:
+            card = answer_sheet.kid_card(r)
+            self.assertIn(f"{r.label} ", card, r.rid)
+            code = answers.ANSWERS[r.rid]["code"]
+            self.assertEqual(card.count('class="b ') + card.count('class="b"') - card.count('class="b bot"'),
+                             answers.count_blocks(code), r.rid)
+
+
 # ---------------------------------------------------------------- 최종 탈출
 
 class FinalWorld(WorldChecks, unittest.TestCase):
