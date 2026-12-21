@@ -9,6 +9,7 @@ import struct
 import unittest
 import zipfile
 
+import answers
 import engine as E
 import final
 import guides
@@ -1287,6 +1288,51 @@ class TrainingWorld(WorldChecks, unittest.TestCase):
             sim.run("guide/hint", ex=p)
             self.assertEqual(opened()[n:], [("codebuilder", 0, r.hint_guide)], r.rid)
 
+
+    # 답지 (v0.7.3)
+    def test_answers_open_every_room(self):
+        """답지에 그리는 정답 코드를 방 안에서 실행하면 틀림 없이 문이 열린다."""
+        self.assertEqual(set(answers.ANSWERS), {r.rid for r in self.rooms})
+        for r in self.rooms:
+            ans = answers.ANSWERS[r.rid]
+            if ans["code"][0] == "walk":
+                continue
+            with self.subTest(room=r.rid):
+                sim = self.fresh()
+                ops = []
+                for n in answers.numbers(r.rid):
+                    ops += answers.flatten(ans["code"], r, sim.get, n)
+                self.assertTrue(solve(sim, r, ops), f"{r.rid}: 답지 코드로 열림 조건이 참이 안 됨")
+                self.assertEqual(wrong_conds(sim, r), [], f"{r.rid}: 답지 코드인데 틀림 조건이 참")
+                sim.run(f"r/{r.key}/tick")
+                self.assertEqual(sim.scores.get((r.key, "fx")), 1, r.rid)
+                self.assertTrue(door_open(sim, r), r.rid)
+
+    def test_answer_for_walking_room(self):
+        """걷는 방(3-2): 답지의 '블록 테스트'가 안전한 칸에서만 참이다."""
+        r = next(x for x in self.rooms if x.rid == "3-2")
+        code = answers.ANSWERS["3-2"]["code"]
+        self.assertEqual(code[0], "walk")
+        (cond, then), = code[1][0][1]
+        self.assertEqual(then, [answers.say("안전!")])
+        _, block, dx, dy, dz = cond
+        sim = self.fresh()
+        for (x, z) in r.field:
+            self.assertEqual(sim.get(x + dx, 1 + dy, z + dz) == block, (x, z) in r.safe, (x, z))
+
+    def test_answers_use_guide_commands(self):
+        """답지의 이벤트 블록(채팅 명령, 숫자 칸)이 그 방 가이드의 시작 블록과 같다."""
+        for r in self.guide_rooms():
+            with open(os.path.join(GUIDE_REPO, training.guide_path(r) + ".md"), encoding="utf-8") as fp:
+                template = re.search(r"```template\n(.*?)```", fp.read(), re.S).group(1)
+            code = answers.ANSWERS[r.rid]["code"]
+            if code[0] == "walk":
+                self.assertIn("player.onTravelled(WALK", template, r.rid)
+                continue
+            m = re.search(r'player\.onChat\("([^"]+)", function \((\w*)\)', template)
+            self.assertEqual((m.group(1), bool(m.group(2))), (code[1], code[2]), r.rid)
+            for line in answers.ANSWERS[r.rid]["say"]:
+                self.assertEqual(line.split()[0], code[1], r.rid)
 
 # ---------------------------------------------------------------- 최종 탈출
 
