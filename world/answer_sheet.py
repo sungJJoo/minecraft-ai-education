@@ -1,5 +1,6 @@
-# 훈련소 답지(A4) 생성기: 막힌 아이에게 한 장씩 주는 연구원 답지와 선생님용 전체 답지를 만든다
+# 훈련소·최종 탈출 답지(A4) 생성기: 막힌 아이에게 한 장씩 주는 연구원 답지와 선생님용 전체 답지를 만든다
 """python3 answer_sheet.py → out/answers/연구원_답지.html, out/answers/전체_답지.html (인쇄하면 A4)
+최종 탈출은 같은 폴더의 최종탈출_연구원_답지.html, 최종탈출_전체_답지.html.
 
 정답 블록은 answers.py의 ANSWERS를 MakeCode 화면처럼 그린다. 에이전트·채팅 블록 글자는
 게임 안 한국어 화면(사용자 화면 사진)을 따랐고, 나머지 블록 글자는 가이드에 쓴 이름을 따랐다.
@@ -8,6 +9,7 @@ import html
 import os
 
 import answers as A
+import final
 import guides
 import training
 import worksheet as W
@@ -18,7 +20,7 @@ ITEM = {"redstone_block": ("레드스톤 블록", "#b3170e"), "oak_planks": ("�
         "glowstone": ("발광석", "#e8b65a"), "red_wool": ("빨간색 양털", "#b02e26"),
         "yellow_wool": ("노란색 양털", "#fed83d"), "blue_wool": ("파란색 양털", "#3c44aa"),
         "diamond_block": ("다이아몬드 블록", "#5decf5"), "gold_block": ("금 블록", "#f8d12f"),
-        "lapis_block": ("청금석 블록", "#1f4ea3")}
+        "lapis_block": ("청금석 블록", "#1f4ea3"), "emerald_block": ("에메랄드 블록", "#2ecc71")}
 VAR = "#a80000"  # MakeCode 변수 색
 
 
@@ -129,19 +131,30 @@ def run_steps(ans):
 
 
 def badge(r):
-    cname, ccol = W.CONCEPT[r.concept]
+    # 최종 탈출은 날개 번호 = 개념 번호, 통제실은 봉인마다 맡은 날개의 개념
+    concept = r.concept if hasattr(r, "concept") else (
+        final.CONTROL_ORDER[r.stage - 1] if r.track == final.CONTROL else r.track)
+    cname, ccol = W.CONCEPT[concept]
     return f'<span class="tip"><b style="color:{ccol}">{cname}</b><span>{"★" * r.stars}</span></span>'
 
 
 def kid_card(r):
     ans = A.ANSWERS[r.rid]
-    zone = training.ZONES[r.zone - 1][0]
+    return card(r, ans, f"구역 {r.zone} {training.ZONES[r.zone - 1][0]}", guides.ROOMS[r.rid]["goal"])
+
+
+def final_card(r):
+    ans = A.FINAL[r.rid]
+    return card(r, ans, f"최종 탈출 · {final.TRACKS[r.track]['name']}", ans["goal"])
+
+
+def card(r, ans, place, goal):
     note = f'<p class="ln"><b>풀이</b>{html.escape(ans["note"])}</p>' if ans.get("note") else ""
     return f"""
 <section class="card">
-  <header class="ch"><div><p class="kick">연구원 답지 · 구역 {r.zone} {zone}</p>
+  <header class="ch"><div><p class="kick">연구원 답지 · {place}</p>
     <h2>{r.label} <span class="nm">{html.escape(r.title)}</span></h2></div>{badge(r)}</header>
-  <p class="ln"><b>할 일</b>{html.escape(guides.ROOMS[r.rid]['goal'])}</p>
+  <p class="ln"><b>할 일</b>{html.escape(goal)}</p>
   <div class="win"><p class="wt">정답 코드</p><div class="ws">{event(ans['code'])}</div></div>
   <ol class="how">{run_steps(ans)}</ol>
   {note}
@@ -149,8 +162,8 @@ def kid_card(r):
 </section>"""
 
 
-def teacher_entry(r):
-    ans = A.ANSWERS[r.rid]
+def teacher_entry(r, answers=A.ANSWERS):
+    ans = answers[r.rid]
     say = "걷기" if ans["say"] is None else " → ".join(f"“{s}”" for s in ans["say"])
     note = f'<p class="nt">{html.escape(ans["note"])}</p>' if ans.get("note") else ""
     return f"""
@@ -172,6 +185,24 @@ def teacher_intro():
     <li>그래도 막히면 그 방의 <b>연구원 답지</b> 한 장만 잘라서 주고, 다 쓰면 돌려받아요.</li>
     <li>이 전체 답지는 아이에게 보여 주지 마세요.</li>
   </ol></div>
+</section>"""
+
+
+def final_intro():
+    line = lambda t: f"<li><b>{final.TRACKS[t]['name']}</b>: {html.escape(final.CONTROL_CLUE[t])}</li>"
+    cross = "".join(f"<li>{src}-3 방에서 나오는 단서 → <b>{html.escape(final.CROSS[to])}</b></li>"
+                    for src, to in final.GIVES.items())
+    return f"""
+<section class="intro">
+  <header class="ch"><div><p class="kick">코딩 탈출 작전 · 최종 탈출 v{final.VERSION} (버전 A)</p>
+    <h2>전체 답지 <span class="nm">선생님용 · 16개 방</span></h2></div></header>
+  <div class="win"><p class="wt">이렇게 써요</p><ol class="steps">
+    <li>코드는 그 방 <b>금 발판</b> 위에서 실행해요. 채팅 명령 이름은 예시라서 다른 말로 바꿔도 돼요.</li>
+    <li>순서: 네 날개의 방 3개씩(12개) → 로비 가운데 엘리베이터 → 통제실 C-1 → C-2 → C-3 → C-4 → 출구.</li>
+    <li>막힌 아이에게는 이 답지 대신 그 방의 <b>연구원 답지</b> 한 장만 주세요.</li></ol></div>
+  <div class="win"><p class="wt">날개끼리 주고받는 단서</p><ul class="steps">{cross}</ul></div>
+  <div class="win"><p class="wt">통제실 단서 (각 날개 방 3을 열면 모두에게 나와요)</p>
+    <ul class="steps">{"".join(line(t) for t in final.CONTROL_ORDER)}</ul></div>
 </section>"""
 
 
@@ -246,10 +277,18 @@ def main():
                 "".join(kid_card(r) for r in rooms))
     teacher = page("전체 답지", "마인크래프트 코딩 수업 훈련소 40개 방의 선생님용 전체 정답 블록 코드 모음.",
                    teacher_intro() + '<div class="sheetwrap">' + "".join(teacher_entry(r) for r in rooms) + "</div>")
+    out = use("final")
+    frooms = [r for t in (1, 2, 3, 4) for r in out["wings"][t]] + out["seals"]
+    assert [r.rid for r in frooms] == list(A.FINAL), "최종 탈출 정답이 방과 안 맞음"
+    fkids = page("최종 탈출 연구원 답지", "마인크래프트 코딩 수업 최종 탈출 16개 방의 정답 블록 코드 카드.",
+                 "".join(final_card(r) for r in frooms))
+    fteacher = page("최종 탈출 전체 답지", "마인크래프트 코딩 수업 최종 탈출 16개 방의 선생님용 정답 블록 코드와 단서 모음.",
+                    final_intro() + '<div class="sheetwrap">' + "".join(teacher_entry(r, A.FINAL) for r in frooms) + "</div>")
     d = os.path.join("out", "answers")
     os.makedirs(d, exist_ok=True)
     paths = []
-    for name, doc in (("연구원_답지.html", kids), ("전체_답지.html", teacher)):
+    for name, doc in (("연구원_답지.html", kids), ("전체_답지.html", teacher),
+                      ("최종탈출_연구원_답지.html", fkids), ("최종탈출_전체_답지.html", fteacher)):
         paths.append(os.path.join(d, name))
         with open(paths[-1], "w", encoding="utf-8") as fp:
             fp.write(doc)

@@ -1,4 +1,4 @@
-# 훈련소 40개 방의 정답 코드(블록 단위)와, 그 코드를 방 안에서 실행해 보는 해석기(검사·답지용)
+# 훈련소 40개 방과 최종 탈출 16개 방의 정답 코드(블록 단위)와, 그 코드를 방 안에서 실행해 보는 해석기(검사·답지용)
 """방마다 아이가 코드 빌더에서 만들 정답 블록을 적는다. answer_sheet.py가 이것으로 답지를 그리고,
 test_worlds.py가 flatten()으로 이 코드를 시뮬레이터에서 실행해 문이 실제로 열리는지 본다.
 
@@ -169,6 +169,56 @@ ANSWERS = {
                            seal("diamond_block"), rep(4, ptp(0, 0, 2), seal("diamond_block"))),
                  say=["판별"]),
 }
+
+
+# ---------------------------------------------------------------- 최종 탈출 16개 방 정답 (버전 A)
+# 이 월드는 방마다 정해진 채팅 명령이 없어서 명령 이름은 예시다. goal: 할 일. note: 단서가 어디서 오는지 등.
+
+FINAL = {
+    "1-1": dict(goal="바닥 열쇠 구멍 두 곳과 공중에 빛나는 블록 바로 위에 놓기",
+                code=chat("열쇠", put(RED, -2, -1, 1), put(RED, 3, -1, -2), put(RED, 1, 2, 2))),
+    "1-2": dict(goal="대각선 타일 5칸을 레드스톤 블록으로 바꾸기",
+                code=chat("점프", rep(5, ptp(1, 0, -2), put(RED, 0, -1, 0)))),
+    "1-3": dict(goal="숨은 열쇠 칸에 놓기", code=chat("열쇠", put(RED, -2, -1, -3)),
+                note="단서는 반복 날개 4-3 방에서 나온다"),
+    "2-1": dict(goal="네 번 꺾이는 초록 길 끝 열쇠 구멍에 놓기",
+                code=chat("출발", *agent(RED, fwd(3), LEFT, fwd(3), RIGHT, fwd(2), RIGHT, fwd(2), LEFT, fwd(2), PLACE))),
+    "2-2": dict(goal="앞이 막히면 돌면서 길 끝까지 가서 놓기",
+                code=chat("출발", *agent(RED, rep(12, if_(detect("앞으로"), [RIGHT], else_=[fwd(1)])), PLACE))),
+    "2-3": dict(goal="열쇠 구멍 다섯 개 중 진짜에 놓기",
+                code=chat("출발", *agent(RED, fwd(4), LEFT, fwd(3), RIGHT, fwd(2), PLACE)),
+                note="단서는 좌표 날개 1-3 방에서 나온다"),
+    "3-1": dict(goal="아래에 다이아몬드 블록이 있는 타일에만 놓기",
+                code=chat("판별", rep(5, ptp(0, 0, 2), seal("diamond_block")))),
+    "3-2": dict(goal="금 발판에 선 채로, 아래에 금 블록이 있는 타일에만 놓기",
+                code=chat("판별", *[if_(test("gold_block", x, -2, z), [put(RED, x, -1, z)])
+                                  for x, z in ((2, 2), (-2, 3), (0, 5), (3, 6), (-3, 7))])),
+    "3-3": dict(goal="진짜 표시가 있는 타일에만 놓기", code=chat("판별", rep(6, ptp(0, 0, 2), seal("lapis_block"))),
+                note="진짜 표시(청금석 블록) 단서는 에이전트 날개 2-3 방에서 나온다"),
+    "4-1": dict(goal="판자와 발광석을 번갈아 놓아 10칸 다리 잇기",
+                code=chat("다리", get(OAK, 1), get(GLOW, 2), TP_AGENT,
+                          rep(5, fwd(1), slot(1), PLACE, fwd(1), slot(2), PLACE))),
+    "4-2": dict(goal="한 층이 2칸인 4층 계단 짓기", code=chat("계단", *agent(OAK, rep(4, up(1), rep(2, fwd(1), PLACE))))),
+    "4-3": dict(goal="초록 칸 위에 신호 탑 쌓기",
+                code=chat("탑", get(OAK, 1), get(RED, 2), TP_AGENT, fwd(3), slot(1), rep(3, up(1), PLACE),
+                          slot(2), up(1), PLACE),
+                note="탑 층수와 블록 단서는 조건 날개 3-3 방에서 나온다"),
+    "C-1": dict(goal="낭떠러지에 12칸 무늬 다리 잇기 (반복 날개 담당)",
+                code=chat("다리", get(OAK, 1), get(GLOW, 2), TP_AGENT,
+                          rep(4, slot(1), rep(2, fwd(1), PLACE), slot(2), fwd(1), PLACE)),
+                note="무늬 단서는 반복 날개 4-3 방을 열면 모두에게 나온다"),
+    "C-2": dict(goal="미로 끝 열쇠 구멍 세 개 중 진짜에 놓기 (에이전트 날개 담당)",
+                code=chat("출발", *agent(RED, fwd(3), RIGHT, fwd(3), LEFT, fwd(4), LEFT, fwd(2), PLACE)),
+                note="길 단서는 에이전트 날개 2-3 방을 열면 모두에게 나온다"),
+    "C-3": dict(goal="봉인 후보 6곳을 드러내기 (좌표 날개 담당)",
+                code=chat("봉인", *[put(RED, x, -1, z) for x, z in ((-2, -3), (1, -3), (3, -1), (-3, 1), (0, 2), (2, 3))]),
+                note="좌표 단서는 좌표 날개 1-3 방을 열면 모두에게 나온다"),
+    "C-4": dict(goal="봉인 6칸 중 진짜 4칸만 열기 (조건 날개 담당)",
+                code=chat("판별", rep(6, ptp(2, 0, 0), seal("emerald_block"))),
+                note="진짜 표시(에메랄드 블록) 단서는 조건 날개 3-3 방을 열면 모두에게 나온다"),
+}
+for _a in FINAL.values():
+    _a["say"] = [_a["code"][1]]
 
 
 def count_blocks(node):

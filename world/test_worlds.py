@@ -1394,6 +1394,25 @@ class FinalWorld(WorldChecks, unittest.TestCase):
         self.assertIn("에메랄드", final.CONTROL_CLUE[3])
         self.assertEqual(sum(1 for c in s[3].cells if c[2]), 4)
 
+    def test_final_answers_open_every_room(self):
+        """최종 탈출 답지의 블록 코드를 그대로 실행하면 16개 방이 모두 열리고, 카드에 그 블록이 다 그려진다."""
+        import answer_sheet
+        rooms = [r for t in (1, 2, 3, 4) for r in self.out["wings"][t]] + self.out["seals"]
+        self.assertEqual([r.rid for r in rooms], list(answers.FINAL))
+        for r in rooms:
+            with self.subTest(room=r.rid):
+                code = answers.FINAL[r.rid]["code"]
+                sim = self.fresh()
+                ops = answers.flatten(code, r, sim.get)
+                self.assertTrue(solve(sim, r, ops), "열림 조건이 안 맞음")
+                self.assertEqual(wrong_conds(sim, r), [])
+                sim.run(f"r/{r.key}/tick")
+                self.assertEqual(sim.scores.get((r.key, "fx")), 1)
+                self.assertTrue(door_open(sim, r))
+                card = answer_sheet.final_card(r)
+                self.assertEqual(card.count('class="b ') + card.count('class="b"') - card.count('class="b bot"'),
+                                 answers.count_blocks(code))
+
     def test_maze_branches_are_traps(self):
         r = self.out["seals"][1]
         sim = self.fresh()
