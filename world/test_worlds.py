@@ -1,4 +1,6 @@
 # 두 월드(훈련소·최종 탈출)의 명령어 함수를 작은 해석기로 돌려, 정답 코드로 모든 방이 열리고 갇히거나 새는 곳이 없는지 검사한다
+import subprocess
+import shutil
 import copy
 import json
 import math
@@ -1412,6 +1414,44 @@ class FinalWorld(WorldChecks, unittest.TestCase):
                 card = answer_sheet.final_card(r)
                 self.assertEqual(card.count('class="b ') + card.count('class="b"') - card.count('class="b bot"'),
                                  answers.count_blocks(code))
+
+    def test_final_answers_ignore_player_look(self):
+        """플레이어가 동서남북 어디를 보고 실행해도 답지 블록 코드로 16개 방이 다 열린다."""
+        for r in [r for t in (1, 2, 3, 4) for r in self.out["wings"][t]] + self.out["seals"]:
+            for name, look in answers.DIRS.items():
+                with self.subTest(room=r.rid, look=name):
+                    sim = self.fresh()
+                    ops = answers.flatten(answers.FINAL[r.rid]["code"], r, sim.get, look=look)
+                    self.assertTrue(solve(sim, r, ops), "열림 조건이 안 맞음")
+
+    @unittest.skipUnless(shutil.which("node"), "node가 없음")
+    def test_copy_code_opens_every_room(self):
+        """붙여 넣는 JavaScript를 node에서 실제로 실행한다: 네 방향, 발판 밖 출발, 에이전트 순간이동이 다르게 동작하는 경우까지."""
+        import copy_code
+        rooms = [r for t in (1, 2, 3, 4) for r in self.out["wings"][t]] + self.out["seals"]
+        base = self.fresh()
+        cases = [dict(room=r.rid, start=[r.pad[0] + off, 1, r.pad[1] + off], look=look, mode=mode)
+                 for r in rooms for look in (180, -90, 0, 90) for off in (0, 1)
+                 for mode in ("doc", "agent_relative", "dir_ignored")]
+        data = dict(js=copy_code.script(rooms), cases=cases,
+                    blocks=[[*k, v] for k, v in base.blocks.items()])
+        run = subprocess.run(["node", "copy_code_runner.js"], input=json.dumps(data), capture_output=True, text=True)
+        self.assertEqual(run.returncode, 0, run.stderr[-2000:])
+        results = json.loads(run.stdout)
+        self.assertEqual(len(results), len(cases))
+        by_id = {r.rid: r for r in rooms}
+        for case, placed in zip(cases, results):
+            with self.subTest(**case):
+                self.assertNotIsInstance(placed, str, placed)
+                r, sim = by_id[case["room"]], self.fresh()
+                for x, y, z, b, by_agent in placed:
+                    if by_agent:  # 블록 놓기 블록은 명령이라 거부 블록에 안 막힌다
+                        self.assertEqual(base.get(x, E.GUARD_Y, z), "allow", f"놓을 수 없는 칸 {(x, y, z)}")
+                    sim.put(x, y, z, b)
+                self.assertTrue(sim.cond(r.open_cond), "열림 조건이 안 맞음")
+                self.assertEqual(wrong_conds(sim, r), [])
+                sim.run(f"r/{r.key}/tick")
+                self.assertTrue(door_open(sim, r))
 
     def test_maze_branches_are_traps(self):
         r = self.out["seals"][1]

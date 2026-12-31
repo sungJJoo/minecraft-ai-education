@@ -9,6 +9,7 @@ import html
 import os
 
 import answers as A
+import copy_code
 import final
 import guides
 import training
@@ -82,6 +83,8 @@ def stmt(node):
         return agent(f"에이전트가 블록 또는 아이템 가져오기: 이름 {item(node[1])} 개수 {num(64)} 슬롯 {num(node[2])}")
     if k == "tp_agent":
         return agent("에이전트가 플레이어에게 텔레포트")
+    if k == "tp_dir":
+        return agent(f"에이전트가 텔레포트 위치 {pos(0, 0, 0)} 방향 {dd(node[1])}")
     if k == "move":
         return agent(f"에이전트가 이동 방향 {dd(node[1])} 거리 {num(node[2])}")
     if k == "turn":
@@ -143,18 +146,26 @@ def kid_card(r):
     return card(r, ans, f"구역 {r.zone} {training.ZONES[r.zone - 1][0]}", guides.ROOMS[r.rid]["goal"])
 
 
+def stand(r):
+    """최종 탈출 방에서 서는 자리와 볼 방향. 방 앞쪽은 늘 나가는 문 쪽이다."""
+    d = next(n for n, v in A.DIRS.items() if v == r.facing)
+    x, z = r.pad
+    return f"금 발판(좌표 {x}, 1, {z}) 위에서 나가는 문 쪽({d})을 봐요"
+
+
 def final_card(r):
     ans = A.FINAL[r.rid]
-    return card(r, ans, f"최종 탈출 · {final.TRACKS[r.track]['name']}", ans["goal"])
+    return card(r, ans, f"최종 탈출 · {final.TRACKS[r.track]['name']}", ans["goal"],
+                f'\n  <p class="ln"><b>서는 곳</b>{stand(r)}</p>')
 
 
-def card(r, ans, place, goal):
+def card(r, ans, place, goal, where=""):
     note = f'<p class="ln"><b>풀이</b>{html.escape(ans["note"])}</p>' if ans.get("note") else ""
     return f"""
 <section class="card">
   <header class="ch"><div><p class="kick">연구원 답지 · {place}</p>
     <h2>{r.label} <span class="nm">{html.escape(r.title)}</span></h2></div>{badge(r)}</header>
-  <p class="ln"><b>할 일</b>{html.escape(goal)}</p>
+  <p class="ln"><b>할 일</b>{html.escape(goal)}</p>{where}
   <div class="win"><p class="wt">정답 코드</p><div class="ws">{event(ans['code'])}</div></div>
   <ol class="how">{run_steps(ans)}</ol>
   {note}
@@ -164,12 +175,13 @@ def card(r, ans, place, goal):
 
 def teacher_entry(r, answers=A.ANSWERS):
     ans = answers[r.rid]
+    where = f'<p class="nt">{stand(r)}</p>' if answers is A.FINAL else ""
     say = "걷기" if ans["say"] is None else " → ".join(f"“{s}”" for s in ans["say"])
     note = f'<p class="nt">{html.escape(ans["note"])}</p>' if ans.get("note") else ""
     return f"""
 <article class="ent">
   <h3><b>{r.label}</b> {html.escape(r.title)} {badge(r)}</h3>
-  <p class="say">채팅 {html.escape(say)}</p>{note}
+  <p class="say">채팅 {html.escape(say)}</p>{where}{note}
   <div class="ws">{event(ans['code'])}</div>
 </article>"""
 
@@ -197,7 +209,7 @@ def final_intro():
   <header class="ch"><div><p class="kick">코딩 탈출 작전 · 최종 탈출 v{final.VERSION} (버전 A)</p>
     <h2>전체 답지 <span class="nm">선생님용 · 16개 방</span></h2></div></header>
   <div class="win"><p class="wt">이렇게 써요</p><ol class="steps">
-    <li>코드는 그 방 <b>금 발판</b> 위에서 실행해요. 채팅 명령 이름은 예시라서 다른 말로 바꿔도 돼요.</li>
+    <li>코드는 그 방 <b>금 발판</b> 위에서 <b>나가는 문 쪽</b>을 보고 실행해요. 채팅 명령 이름은 예시라서 다른 말로 바꿔도 돼요.</li>
     <li>순서: 네 날개의 방 3개씩(12개) → 로비 가운데 엘리베이터 → 통제실 C-1 → C-2 → C-3 → C-4 → 출구.</li>
     <li>막힌 아이에게는 이 답지 대신 그 방의 <b>연구원 답지</b> 한 장만 주세요.</li></ol></div>
   <div class="win"><p class="wt">날개끼리 주고받는 단서</p><ul class="steps">{cross}</ul></div>
@@ -288,7 +300,8 @@ def main():
     os.makedirs(d, exist_ok=True)
     paths = []
     for name, doc in (("연구원_답지.html", kids), ("전체_답지.html", teacher),
-                      ("최종탈출_연구원_답지.html", fkids), ("최종탈출_전체_답지.html", fteacher)):
+                      ("최종탈출_연구원_답지.html", fkids), ("최종탈출_전체_답지.html", fteacher),
+                      ("최종탈출_전체_코드_복사용.txt", copy_code.script(frooms))):
         paths.append(os.path.join(d, name))
         with open(paths[-1], "w", encoding="utf-8") as fp:
             fp.write(doc)

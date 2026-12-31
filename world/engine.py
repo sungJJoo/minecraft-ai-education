@@ -171,7 +171,7 @@ def trace(ops, pad, facing, get=None, put=None):
             k = op[0]
             if k == "agent_start":
                 st["agent"] = (pad[0], 1, pad[1])
-                st["face"] = facing
+                st["face"] = op[1] if len(op) > 1 else facing
                 visited.append(st["agent"])
             elif k == "fwd":
                 for _ in range(op[1]):

@@ -174,6 +174,18 @@ ANSWERS = {
 # ---------------------------------------------------------------- 최종 탈출 16개 방 정답 (버전 A)
 # 이 월드는 방마다 정해진 채팅 명령이 없어서 명령 이름은 예시다. goal: 할 일. note: 단서가 어디서 오는지 등.
 
+# 최종 탈출은 날개마다 앞쪽이 달라서, 에이전트가 볼 방향을 코드에 정해 둔다(플레이어가 어디를 보든 같다)
+DIRS = {"북쪽": (0, -1), "동쪽": (1, 0), "남쪽": (0, 1), "서쪽": (-1, 0)}
+
+
+def tp_dir(d):
+    return ("tp_dir", d)
+
+
+def agent_dir(d, item, *body):
+    return [get(item), TP_AGENT, tp_dir(d), *body]
+
+
 FINAL = {
     "1-1": dict(goal="바닥 열쇠 구멍 두 곳과 공중에 빛나는 블록 바로 위에 놓기",
                 code=chat("열쇠", put(RED, -2, -1, 1), put(RED, 3, -1, -2), put(RED, 1, 2, 2))),
@@ -182,11 +194,11 @@ FINAL = {
     "1-3": dict(goal="숨은 열쇠 칸에 놓기", code=chat("열쇠", put(RED, -2, -1, -3)),
                 note="단서는 반복 날개 4-3 방에서 나온다"),
     "2-1": dict(goal="네 번 꺾이는 초록 길 끝 열쇠 구멍에 놓기",
-                code=chat("출발", *agent(RED, fwd(3), LEFT, fwd(3), RIGHT, fwd(2), RIGHT, fwd(2), LEFT, fwd(2), PLACE))),
+                code=chat("출발", *agent_dir("동쪽", RED, fwd(3), LEFT, fwd(3), RIGHT, fwd(2), RIGHT, fwd(2), LEFT, fwd(2), PLACE))),
     "2-2": dict(goal="앞이 막히면 돌면서 길 끝까지 가서 놓기",
-                code=chat("출발", *agent(RED, rep(12, if_(detect("앞으로"), [RIGHT], else_=[fwd(1)])), PLACE))),
+                code=chat("출발", *agent_dir("동쪽", RED, rep(12, if_(detect("앞으로"), [RIGHT], else_=[fwd(1)])), PLACE))),
     "2-3": dict(goal="열쇠 구멍 다섯 개 중 진짜에 놓기",
-                code=chat("출발", *agent(RED, fwd(4), LEFT, fwd(3), RIGHT, fwd(2), PLACE)),
+                code=chat("출발", *agent_dir("동쪽", RED, fwd(4), LEFT, fwd(3), RIGHT, fwd(2), PLACE)),
                 note="단서는 좌표 날개 1-3 방에서 나온다"),
     "3-1": dict(goal="아래에 다이아몬드 블록이 있는 타일에만 놓기",
                 code=chat("판별", rep(5, ptp(0, 0, 2), seal("diamond_block")))),
@@ -196,19 +208,19 @@ FINAL = {
     "3-3": dict(goal="진짜 표시가 있는 타일에만 놓기", code=chat("판별", rep(6, ptp(0, 0, 2), seal("lapis_block"))),
                 note="진짜 표시(청금석 블록) 단서는 에이전트 날개 2-3 방에서 나온다"),
     "4-1": dict(goal="판자와 발광석을 번갈아 놓아 10칸 다리 잇기",
-                code=chat("다리", get(OAK, 1), get(GLOW, 2), TP_AGENT,
+                code=chat("다리", get(OAK, 1), get(GLOW, 2), TP_AGENT, tp_dir("서쪽"),
                           rep(5, fwd(1), slot(1), PLACE, fwd(1), slot(2), PLACE))),
-    "4-2": dict(goal="한 층이 2칸인 4층 계단 짓기", code=chat("계단", *agent(OAK, rep(4, up(1), rep(2, fwd(1), PLACE))))),
+    "4-2": dict(goal="한 층이 2칸인 4층 계단 짓기", code=chat("계단", *agent_dir("서쪽", OAK, rep(4, up(1), rep(2, fwd(1), PLACE))))),
     "4-3": dict(goal="초록 칸 위에 신호 탑 쌓기",
-                code=chat("탑", get(OAK, 1), get(RED, 2), TP_AGENT, fwd(3), slot(1), rep(3, up(1), PLACE),
+                code=chat("탑", get(OAK, 1), get(RED, 2), TP_AGENT, tp_dir("서쪽"), fwd(3), slot(1), rep(3, up(1), PLACE),
                           slot(2), up(1), PLACE),
                 note="탑 층수와 블록 단서는 조건 날개 3-3 방에서 나온다"),
     "C-1": dict(goal="낭떠러지에 12칸 무늬 다리 잇기 (반복 날개 담당)",
-                code=chat("다리", get(OAK, 1), get(GLOW, 2), TP_AGENT,
+                code=chat("다리", get(OAK, 1), get(GLOW, 2), TP_AGENT, tp_dir("동쪽"),
                           rep(4, slot(1), rep(2, fwd(1), PLACE), slot(2), fwd(1), PLACE)),
                 note="무늬 단서는 반복 날개 4-3 방을 열면 모두에게 나온다"),
     "C-2": dict(goal="미로 끝 열쇠 구멍 세 개 중 진짜에 놓기 (에이전트 날개 담당)",
-                code=chat("출발", *agent(RED, fwd(3), RIGHT, fwd(3), LEFT, fwd(4), LEFT, fwd(2), PLACE)),
+                code=chat("출발", *agent_dir("동쪽", RED, fwd(3), RIGHT, fwd(3), LEFT, fwd(4), LEFT, fwd(2), PLACE)),
                 note="길 단서는 에이전트 날개 2-3 방을 열면 모두에게 나온다"),
     "C-3": dict(goal="봉인 후보 6곳을 드러내기 (좌표 날개 담당)",
                 code=chat("봉인", *[put(RED, x, -1, z) for x, z in ((-2, -3), (1, -3), (3, -1), (-3, 1), (0, 2), (2, 3))]),
@@ -239,10 +251,10 @@ def count_blocks(node):
 
 # ---------------------------------------------------------------- 해석기
 
-def flatten(code, room, get_block, number=None):
+def flatten(code, room, get_block, number=None, look=None):
     """정답 코드를 방 안에서 한 번 실행해, 시뮬레이터 동작 목록(engine.trace가 읽는 꼴)으로 편다.
     조건(감지·살펴보기·블록 테스트)은 get_block과 지금까지 놓은 블록으로 그때그때 판단한다.
-    number는 채팅에 함께 친 숫자(num1)."""
+    number는 채팅에 함께 친 숫자(num1). look은 실행할 때 플레이어가 보는 방향(없으면 방 앞쪽)."""
     pad = room.pad
     st = {"agent": None, "face": room.facing, "player": (pad[0], 1, pad[1]), "items": {}, "slot": 1}
     placed, ops = {}, []
@@ -277,8 +289,11 @@ def flatten(code, room, get_block, number=None):
             if k == "get":
                 st["items"][node[2]] = node[1]
             elif k == "tp_agent":
-                st["agent"], st["face"] = st["player"], room.facing
-                ops.append(("agent_start",))
+                st["agent"], st["face"] = st["player"], look or room.facing
+                ops.append(("agent_start", st["face"]))
+            elif k == "tp_dir":
+                st["agent"], st["face"] = st["player"], DIRS[node[1]]
+                ops.append(("agent_start", st["face"]))
             elif k == "move":
                 for _ in range(node[2]):
                     x, y, z = st["agent"]
